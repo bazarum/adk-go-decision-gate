@@ -4,8 +4,9 @@ description: Consultar al inicializar o revalidar el módulo Go sin red; procedi
 metadata:
   tipo: workflow
   marcas:
+    - {id: 2b9b53e2132c, tipo: mencion, loop: 0, fecha: 2026-12-24T13:04:56.146323Z, objetivo: build-the-decision-gate-terminal-demo-bu, tarea: "03"}
     - {id: 51235d1302ca, tipo: mencion, loop: 0, fecha: 2026-12-24T12:58:59.51067Z, objetivo: build-the-decision-gate-terminal-demo-bu, tarea: "02"}
-  ultima_marca: 2026-12-24T12:58:59.51067Z
+  ultima_marca: 2026-12-24T13:04:56.146323Z
   ultimo_uso_loop: 0
 ---
 
@@ -69,3 +70,19 @@ directiva si queda por debajo).
 - `GOPROXY=off GOTOOLCHAIN=local go build ./...`, `go vet ./...` y
   `go test ./...` en verde sin red (con el módulo cerrado en `51d3d54`;
   `go test` sin suite aún en ese commit).
+## Addendum: estado post-esqueleto (commit `dd8fe43`)
+
+Este cierre describe el estado de `51d3d54`, antes del esqueleto de paquetes.
+Al importar `exp/classifier` por primera vez (`internal/decider/classifier_import.go`,
+importación en blanco con `_`), `GOPROXY=off go mod tidy` registró 32 requires
+`// indirect` en `go.mod` (entre ellos `github.com/google/safehtml v0.1.0` y
+`golang.org/x/oauth2 v0.38.0`, según la evidencia de la línea 48 de
+`plan/build-the-decision-gate-terminal-demo-bu/stream-1/03.md`) más líneas
+`/go.mod` en `go.sum`; ningún fichero se editó a mano, los escribió la
+herramienta. Consecuencias para las comprobaciones de arriba: el check
+«tidy sin diff» (`git diff --exit-code go.mod go.sum`) solo pasa con árbol
+limpio posterior a commitear el cambio que la herramienta escribió, pues el
+tidy reescribe `go.mod`/`go.sum` si falta cualquier require indirecto; en
+cambio, el check `grep -c '// indirect' go.sum` sigue siendo válido (mira
+`go.sum`, que en `dd8fe43` imprime 0, no `go.mod`, que imprime 32). No hay
+dependencias directas nuevas.
