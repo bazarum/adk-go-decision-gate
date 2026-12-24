@@ -97,8 +97,13 @@ func (m *MergeTool) MergeBranch(ctx context.Context, taskID string) (res MergeRe
 	}
 
 	// 2. The Go rules run before any model call. A failing rule denies
-	// with its codes and the decider is not called.
-	if codes := m.CheckRules(t); len(codes) > 0 {
+	// with its codes and the decider is not called. An unset CheckRules
+	// seam falls back to the real rule, so a failure is never silence.
+	checkRules := m.CheckRules
+	if checkRules == nil {
+		checkRules = gate.CheckRules
+	}
+	if codes := checkRules(t); len(codes) > 0 {
 		return MergeResult{Status: StatusDenied, Codes: codes}, nil
 	}
 
@@ -111,7 +116,13 @@ func (m *MergeTool) MergeBranch(ctx context.Context, taskID string) (res MergeRe
 	if m.Decider != nil {
 		ev, _ = m.Decider.Measure(ctx, t)
 	}
-	d := m.Evaluate(t, ev)
+	// An unset Evaluate seam falls back to the real gate: a failure is
+	// never silence and never permission.
+	evaluate := m.Evaluate
+	if evaluate == nil {
+		evaluate = gate.Evaluate
+	}
+	d := evaluate(t, ev)
 
 	// 5-6. Only allow integrates, and only here.
 	switch d.Outcome {
