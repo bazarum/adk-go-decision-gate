@@ -1,0 +1,88 @@
+---
+name: cierre-modulo-go-sin-red
+description: Consultar al inicializar o revalidar el módulo Go sin red; procedimiento verificado de cierre (directiva `go` al mínimo de la spec, dependencias pinadas desde el módulo cache) con sus comprobaciones reproducibles.
+metadata:
+  tipo: workflow
+  marcas:
+    - {id: 2b9b53e2132c, tipo: mencion, loop: 0, fecha: 2026-12-24T13:04:56.146323Z, objetivo: build-the-decision-gate-terminal-demo-bu, tarea: "03"}
+    - {id: 51235d1302ca, tipo: mencion, loop: 0, fecha: 2026-12-24T12:58:59.51067Z, objetivo: build-the-decision-gate-terminal-demo-bu, tarea: "02"}
+  ultima_marca: 2026-12-24T13:04:56.146323Z
+  ultimo_uso_loop: 0
+---
+
+# Cierre del módulo Go sin red: procedimiento verificado
+
+Producto: commit `51d3d54` (`feat: initialize Go module with ADK and genai
+pinned per spec`) con `go.mod`, `go.sum` y `main.go` (único fichero `.go` del
+módulo). Origen: tarea 02 de
+`build-the-decision-gate-terminal-demo-bu`
+(`plan/build-the-decision-gate-terminal-demo-bu/stream-1/02.md`), cuyo `[juez]`
+verificó cada comprobación abajo reproducida. Ninguna consulta de similitud del
+inventario devolvió entrada equivalente activa ni archivada: el índice solo
+tenía `contrato-exp-classifier` (mapa de tipos de `exp/classifier`) y los
+índices de área, que no cubren el procedimiento.
+
+## Procedimiento
+
+Precondición: toolchain local que cumple el mínimo de la spec (comprobar con
+`GOTOOLCHAIN=local go version`; nunca forzar descarga de toolchain ni bajar la
+directiva si queda por debajo).
+
+1. `go mod init github.com/bazarum/adk-go-decision-gate` y
+   `go mod edit -go=<mínimo-de-la-spec>`.
+2. Requires explícitos con `GOPROXY=off GOTOOLCHAIN=local`, resueltos íntegros
+   desde el módulo cache local (`go env GOMODCACHE`):
+   - `google.golang.org/adk/v2@v2.11.1-0.20261220223710-b63f707ffe3c` (el pin
+     de `docs/specs/02-arquitectura.md`, no una versión descubierta en la
+     máquina);
+   - `google.golang.org/genai@v1.82.0` (la que exige el `go.mod` de ADK).
+3. `main.go` mínimo (package `main`) con importaciones blank de
+   `google.golang.org/adk/v2/agent` y `google.golang.org/genai`, para que el
+   tidy no las descarte.
+4. Cerrar con `GOPROXY=off GOTOOLCHAIN=local go mod tidy`.
+5. Verificar con las comprobaciones del juez (abajo) y commit.
+
+## Comprobaciones reproducibles del juez
+
+- Módulo y directiva `go` al mínimo exacto, en ambas direcciones, comparada
+  como versión completa contra el literal de la fila Go de
+  `docs/specs/02-arquitectura.md` (`| Go | 1.26.12 o posterior |`):
+  `awk '/^go /{print $2; exit}' go.mod` y el literal de la spec (en el commit
+  `51d3d54`: `1.26.12`), unidos con `sort -V -u`: debe quedar un único valor
+  (igualdad). El patrón parcial `^go 1.26` queda **vetado**: acepta `1.26.5`,
+  menor que el mínimo (bloqueo real ocurrido en la iteración de validación de
+  la tarea 02, toolchain `go1.26.5` antes del desbloqueo).
+- `grep -q '^module github.com/bazarum/adk-go-decision-gate$' go.mod` → 0.
+- `grep -q '^replace' go.mod` → distinto de 0 (ausente);
+  `grep -q '^toolchain' go.mod` → distinto de 0 (ausente).
+- `grep -c '// indirect' go.sum` → 0.
+- Primer bloque `require` de `go.mod` (el único sin `// indirect`) lista
+  exactamente `google.golang.org/adk/v2` y `google.golang.org/genai`.
+- `GOPROXY=off GOTOOLCHAIN=local go list -m google.golang.org/adk/v2` imprime
+  `google.golang.org/adk/v2 v2.11.1-0.20261220223710-b63f707ffe3c`;
+  `go list -m google.golang.org/genai` → `v1.82.0`.
+- `grep -q 'google.golang.org/adk/v2/agent' main.go` y
+  `grep -q 'google.golang.org/genai' main.go` → 0.
+- `GOPROXY=off GOTOOLCHAIN=local go mod tidy` no cambia nada:
+  `git diff --exit-code go.mod go.sum` → 0.
+- `find . -name '*.go' -not -path './plan/*' -not -path './.ralph/*' -not -path './vault/*' -not -path './.git/*'`
+  lista solo `./main.go`.
+- `GOPROXY=off GOTOOLCHAIN=local go build ./...`, `go vet ./...` y
+  `go test ./...` en verde sin red (con el módulo cerrado en `51d3d54`;
+  `go test` sin suite aún en ese commit).
+## Addendum: estado post-esqueleto (commit `dd8fe43`)
+
+Este cierre describe el estado de `51d3d54`, antes del esqueleto de paquetes.
+Al importar `exp/classifier` por primera vez (`internal/decider/classifier_import.go`,
+importación en blanco con `_`), `GOPROXY=off go mod tidy` registró 32 requires
+`// indirect` en `go.mod` (entre ellos `github.com/google/safehtml v0.1.0` y
+`golang.org/x/oauth2 v0.38.0`, según la evidencia de la línea 48 de
+`plan/build-the-decision-gate-terminal-demo-bu/stream-1/03.md`) más líneas
+`/go.mod` en `go.sum`; ningún fichero se editó a mano, los escribió la
+herramienta. Consecuencias para las comprobaciones de arriba: el check
+«tidy sin diff» (`git diff --exit-code go.mod go.sum`) solo pasa con árbol
+limpio posterior a commitear el cambio que la herramienta escribió, pues el
+tidy reescribe `go.mod`/`go.sum` si falta cualquier require indirecto; en
+cambio, el check `grep -c '// indirect' go.sum` sigue siendo válido (mira
+`go.sum`, que en `dd8fe43` imprime 0, no `go.mod`, que imprime 32). No hay
+dependencias directas nuevas.
