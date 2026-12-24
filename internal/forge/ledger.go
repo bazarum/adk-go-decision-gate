@@ -14,10 +14,13 @@ func NewLedger() *Ledger {
 
 // Record marks the task as merged. Repeating a merge does not duplicate it.
 func (l *Ledger) Record(taskID string) {
-	panic("not implemented")
+	if l.merged == nil {
+		l.merged = map[string]bool{}
+	}
+	l.merged[taskID] = true
 }
 
 // Merged reports whether the task has already been merged.
 func (l *Ledger) Merged(taskID string) bool {
-	panic("not implemented")
+	return l.merged[taskID]
 }
