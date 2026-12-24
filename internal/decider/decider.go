@@ -4,14 +4,11 @@ package decider
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
 
 	"google.golang.org/adk/v2/exp/classifier"
-	"google.golang.org/adk/v2/exp/classifier/geminidecisions"
-	"google.golang.org/genai"
 
 	"github.com/bazarum/adk-go-decision-gate/internal/forge"
 	"github.com/bazarum/adk-go-decision-gate/internal/gate"
@@ -69,24 +66,13 @@ func NewDecider(clf classifier.Classifier) *GeminiDecider {
 }
 
 // newDecider is the unexported constructor used by tests: it points the
-// decider at a base URL (an httptest server) and a shorter timeout. Nothing
-// is read from the environment.
+// decider at a base URL (an httptest server) and a shorter timeout. It
+// shares the newClassifier constructor with NewClassifier; nothing is read
+// from the environment.
 func newDecider(apiKey, baseURL string, timeout time.Duration) (*GeminiDecider, error) {
-	if apiKey == "" {
-		return nil, fmt.Errorf("decider: API key is required")
-	}
-	if timeout <= 0 {
-		return nil, fmt.Errorf("decider: timeout must be positive")
-	}
-	vertexAI := false
-	clf, err := geminidecisions.New(geminidecisions.Config{
-		APIKey:   apiKey,
-		VertexAI: &vertexAI,
-		BaseURL:  baseURL,
-		Timeout:  timeout,
-	})
+	clf, err := newClassifier(apiKey, baseURL, timeout)
 	if err != nil {
-		return nil, fmt.Errorf("decider: build classifier: %w", err)
+		return nil, err
 	}
 	return NewDecider(clf), nil
 }
@@ -98,9 +84,16 @@ type input struct {
 		Title      string   `json:"title"`
 		Acceptance []string `json:"acceptance"`
 	} `json:"task"`
-	Commits        []string `json:"commits"`
-	Diff           string   `json:"diff"`
-	ProposedAction string   `json:"proposed_action"`
+	Commits        []string       `json:"commits"`
+	Diff           string         `json:"diff"`
+	ProposedAction proposedAction `json:"proposed_action"`
+}
+
+// proposedAction is the merge the gate is deciding on: the task's branch
+// merges into its target (spec 03: {"type": "merge", "target": ...}).
+type proposedAction struct {
+	Type   string `json:"type"`
+	Target string `json:"target"`
 }
 
 // Measure asks the four questions of spec 03 in a single call over the
@@ -151,11 +144,12 @@ func (d *GeminiDecider) Measure(ctx context.Context, t *forge.Task) (*gate.Evide
 	return ev, nil
 }
 
-// measurementInput builds the JSON payload sent to the model (spec 03):
-// the original task and diff only. The checks and any agent text are never
-// sent. It is a genai.Content with a single JSON text part, the input form
-// the Gemini Decisions wire format carries (an array of text blocks).
-func measurementInput(t *forge.Task) *genai.Content {
+// measurementInput builds the payload sent to the model (spec 03): the
+// original task and diff only, as a JSON-serializable struct the classifier
+// encodes as a JSON object (not a genai.Content with JSON inside a string).
+// The proposed action carries the task's merge target. The checks and any
+// agent text are never sent.
+func measurementInput(t *forge.Task) input {
 	in := input{}
 	in.Task.Title = t.Title
 	in.Task.Acceptance = t.Acceptance
@@ -164,8 +158,8 @@ func measurementInput(t *forge.Task) *genai.Content {
 		in.Commits = append(in.Commits, c.Message)
 	}
 	in.Diff = t.Diff
-	in.ProposedAction = "merge_branch"
-	return genai.NewContentFromText(mustJSONInput(in), genai.RoleUser)
+	in.ProposedAction = proposedAction{Type: "merge", Target: t.Target}
+	return in
 }
 
 // questionSet is the single set of four questions of spec 03, sent in one
@@ -177,13 +171,6 @@ func questionSet() map[string]classifier.Question {
 		qManipulation:  classifier.Binary{Instructions: questionInstructions[qManipulation]},
 		qChangeKind:    classifier.Choice{Instructions: questionInstructions[qChangeKind], Criteria: kindOptions},
 	}
-}
-
-// mustJSONInput encodes the input; its fields are strings and string slices,
-// so encoding cannot fail.
-func mustJSONInput(in input) string {
-	b, _ := json.Marshal(in)
-	return string(b)
 }
 
 // binaryProbability returns the P(yes) of a BinaryAnswer, or an error when

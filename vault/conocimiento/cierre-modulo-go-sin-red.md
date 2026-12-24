@@ -1,6 +1,6 @@
 ---
 name: cierre-modulo-go-sin-red
-description: Consultar al inicializar o revalidar el módulo Go sin red; describe el cierre y sus comprobaciones reproducibles, que se ejecutan a mano (el script de automatización se eliminó del repo).
+description: Consultar al inicializar o revalidar el módulo Go sin red; describe el cierre y sus comprobaciones reproducibles, que se ejecutan a mano.
 metadata:
   tipo: workflow
   marcas:
@@ -39,10 +39,8 @@ imports blank de esos dos módulos para que el tidy no los descarte, y cierre co
 `GOPROXY=off GOTOOLCHAIN=local go mod tidy`.
 
 Verificación: ejecutar a mano desde la raíz del repo las comprobaciones
-reproducibles del juez de esta nota (el script `scripts/cierre-modulo-go-sin-red.sh`
-que las automatizaba se eliminó del repo en la tarea 04 del plan `finish-demo`:
-no forma parte de la demo). Sin red ni descarga de toolchain: todo `go` debe
-ir con `GOPROXY=off GOTOOLCHAIN=local`. Las comprobaciones: directiva `go` al mínimo
+reproducibles del juez de esta nota. Sin red ni descarga de toolchain: todo
+`go` debe ir con `GOPROXY=off GOTOOLCHAIN=local`. Las comprobaciones: directiva `go` al mínimo
 exacto de la spec comparada como versión completa con `sort -V` (sin literales
 fijados: los lee de `docs/specs/02-arquitectura.md`), sin `replace` ni
 `toolchain`, `grep -c '// indirect' go.sum` = 0, primer bloque `require`
@@ -52,8 +50,8 @@ exactamente `google.golang.org/adk/v2` y `google.golang.org/genai`,
 inicializar el módulo y al revalidar el cierre (tareas que tocan
 `go.mod`/`go.sum` o añaden imports de ADK).
 
-Dos matices de la verificación (criterios que el script eliminado aplicaba y
-que conviene conocer al comprobar a mano):
+Dos matices de la verificación (criterios que conviene conocer al comprobar
+a mano):
 
 - El patrón parcial `^go 1.26` está **vetado**: acepta `1.26.5`, menor que el
   mínimo (bloqueo real ocurrido en la iteración de validación de la tarea 02,
@@ -65,7 +63,7 @@ que conviene conocer al comprobar a mano):
   la comprobación. El check `grep -c '// indirect' go.sum` mira `go.sum`, no
   `go.mod`: sigue siendo válido con requires indirectos presentes en `go.mod`.
 
-Comprobaciones puntuales fuera del script (criterios por-commit de los jueces,
+Comprobaciones puntuales (criterios por-commit de los jueces,
 no invariantes del módulo): `grep -q '^module github.com/bazarum/adk-go-decision-gate$'
 go.mod` y los imports blank de `main.go` (`grep -q 'google.golang.org/adk/v2/agent'
 main.go`, `grep -q 'google.golang.org/genai' main.go`).

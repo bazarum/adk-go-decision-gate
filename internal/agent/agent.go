@@ -83,7 +83,7 @@ func New(ctx context.Context, clientConfig *genai.ClientConfig, decider decider.
 // llmagent, the real ADK runner and the real gate. Production wiring goes
 // through New, which builds the Gemini model from clientConfig.
 func NewWithModel(ctx context.Context, m model.LLM, decider decider.Decider, ledger *forge.Ledger) (agent.Agent, error) {
-	mergeTool := NewMergeTool(ledger)
+	mergeTool := newMergeTool(ledger)
 	mergeTool.Decider = decider
 
 	tools, err := newTools(mergeTool)

@@ -1,9 +1,11 @@
 // This file covers the missing-key path of A7 (spec 01): without
 // GEMINI_API_KEY the program exits with a clear message and a non-zero
 // code. It lives in package main so it can drive the real run, the only
-// point of the module that reads GEMINI_API_KEY. The test skips when the
-// environment already carries the key: the missing-key path needs it
-// cleared, and the test never unsets a credential the author set.
+// point of the module that reads GEMINI_API_KEY. The test never inherits
+// the ambient environment: t.Setenv clears the key for the duration of the
+// test and restores it after, so the missing-key path runs even on a
+// machine that exports the credential, and the test touches no other
+// variable.
 
 package main
 
@@ -14,9 +16,7 @@ import (
 )
 
 func TestRunMissingKeyExitsNonZero(t *testing.T) {
-	if os.Getenv("GEMINI_API_KEY") != "" {
-		t.Skip("GEMINI_API_KEY is set in this environment; the missing-key path needs it cleared")
-	}
+	t.Setenv("GEMINI_API_KEY", "")
 
 	// os.Stderr is an *os.File, so redirect it at a temp file to capture
 	// the fixed missing-key message.

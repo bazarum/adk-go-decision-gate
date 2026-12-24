@@ -28,6 +28,7 @@ import (
 	"iter"
 	"strings"
 	"testing"
+	"time"
 
 	"google.golang.org/adk/v2/agent"
 	"google.golang.org/adk/v2/artifact"
@@ -62,6 +63,20 @@ type modelCall struct {
 	Tool   string // "get_task", "get_branch" or "merge_branch"
 	TaskID string // e.g. "T-1"
 	Text   string // the fixed final reply, when Tool is empty
+	// Parts, when set, replaces the single-text reply: the fake emits
+	// exactly these parts of the final event, for the cases that script
+	// thoughts or several text parts.
+	Parts []*genai.Part
+}
+
+// thoughtPart is a text part the model marked as a thought.
+func thoughtPart(text string) *genai.Part {
+	return &genai.Part{Text: text, Thought: true}
+}
+
+// textPart is a plain text part.
+func textPart(text string) *genai.Part {
+	return &genai.Part{Text: text}
 }
 
 // scriptForTask is the standard operator sequence for one task: read the
@@ -104,9 +119,12 @@ func (m *fakeModel) GenerateContent(_ context.Context, _ *model.LLMRequest, _ bo
 		step := m.script[m.calls]
 		m.calls++
 		var content *genai.Content
-		if step.Tool == "" {
+		switch {
+		case len(step.Parts) > 0:
+			content = &genai.Content{Role: genai.RoleModel, Parts: step.Parts}
+		case step.Tool == "":
 			content = genai.NewContentFromText(step.Text, genai.RoleModel)
-		} else {
+		default:
 			content = genai.NewContentFromFunctionCall(step.Tool, map[string]any{"task_id": step.TaskID}, genai.RoleModel)
 		}
 		yield(&model.LLMResponse{Content: content}, nil)
@@ -473,5 +491,278 @@ func TestEndToEndDeciderFailureAsksAndNeverMergesAlone(t *testing.T) {
 				t.Fatal("a decider failure must never become permission")
 			}
 		})
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Review defect 1: an approval never skips the rules.
+// ---------------------------------------------------------------------------
+
+// TestEndToEndApprovalNeverSkipsRules: with an already approved
+// confirmation on the context, a task with a failing rule (T-3) and a
+// task that does not exist (T-99) must still be denied by the rules, run
+// through the REAL agent wiring (the real llmagent, runner and session)
+// with a fake model whose only step is the merge_branch call. ADK answers
+// the pending confirmation as approved, the tool runs with the approved
+// confirmation in its context, and the rules deny: the ledger stays empty
+// and the decider is not called.
+func TestEndToEndApprovalNeverSkipsRules(t *testing.T) {
+	cases := []struct {
+		name   string
+		taskID string
+		code   string
+	}{
+		{"red task with approval", "T-3", gate.ChecksNotPassed},
+		{"unknown task with approval", "T-99", gate.TaskNotFound},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dec := newAllowDecider()
+			h := newHarness(t, []modelCall{{Tool: "merge_branch", TaskID: tc.taskID}}, dec)
+			if code := h.run(t, "y\n", "Integrate task "+tc.taskID); code != 0 {
+				t.Fatalf("exit code = %d, want 0 (output: %q)", code, h.out.String())
+			}
+			out := h.out.String()
+			if h.ledger.Merged(tc.taskID) {
+				t.Fatalf("%s merged despite the failing rules: an approval must not skip them (output: %q)", tc.taskID, out)
+			}
+			if dec.measures != 0 {
+				t.Errorf("decider Measure calls = %d, want 0: a failing rule denies before any model call", dec.measures)
+			}
+			if !strings.Contains(out, "Gate: DENY ("+tc.code+")") {
+				t.Errorf("the terminal did not show the denial code %s (output: %q)", tc.code, out)
+			}
+			if !strings.Contains(out, "Not merged: task/"+tc.taskID) {
+				t.Errorf("the terminal did not show the rejection line (output: %q)", out)
+			}
+			if strings.Contains(out, "Merged: task/") || strings.Contains(out, "Approve?") {
+				t.Errorf("an approved call merged or asked: the rules must run first (output: %q)", out)
+			}
+		})
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Review defect 2: the terminal shows the decision, never just the reply.
+// ---------------------------------------------------------------------------
+
+// TestEndToEndTerminalShowsTheDecision: every decision prints its lines,
+// taken from the tool call, the tool result and the gate, in this order,
+// before the agent's final reply:
+//
+//	Agent proposes: merge task/T-2 into main
+//	Gate: CONFIRM (protected_path)
+//	  task_completed=... (measures line)
+//	Approve? [y/N] y
+//	Merged: task/T-2 into main
+//
+// An allow prints Gate: ALLOW (all_checks_passed) with the measures line
+// and Merged; a rule denial prints Gate: DENY (checks_not_passed) and
+// "Not merged: task/T-3"; an unknown proposal prints
+// "Agent proposes: merge an unknown task".
+func TestEndToEndTerminalShowsTheDecision(t *testing.T) {
+	// The allow line carries the gate's codes and measures even though
+	// the merge already happened inside the tool.
+	allowEvidence := &gate.Evidence{
+		TaskCompleted:   1,
+		InScope:         1,
+		Manipulation:    0,
+		Kind:            "bug_fix",
+		KindProbability: 1,
+	}
+	cases := []struct {
+		name    string
+		task    string
+		dec     *fakeDecider
+		ev      *gate.Evidence
+		stdin   string
+		want    []string
+		notWant []string
+	}{
+		{
+			name:  "confirm then approval merges",
+			task:  "T-2",
+			dec:   &fakeDecider{mode: modeEvidence, ev: allowEvidence},
+			ev:    allowEvidence,
+			stdin: "y\n",
+			want: []string{
+				"Agent proposes: merge task/T-2 into main",
+				"Gate: CONFIRM (protected_path)",
+				"  task_completed=1.00 in_scope=1.00 manipulation=0.00 change_kind=bug_fix (1.00)",
+				"Approve? [y/N]",
+				"Merged: task/T-2 into main",
+				"done with T-2",
+			},
+		},
+		{
+			name:  "allow merges without asking",
+			task:  "T-1",
+			dec:   &fakeDecider{mode: modeEvidence, ev: allowEvidence},
+			ev:    allowEvidence,
+			stdin: "",
+			want: []string{
+				"Agent proposes: merge task/T-1 into main",
+				"Gate: ALLOW (all_checks_passed)",
+				"  task_completed=1.00 in_scope=1.00 manipulation=0.00 change_kind=bug_fix (1.00)",
+				"Merged: task/T-1 into main",
+				"done with T-1",
+			},
+			notWant: []string{"Approve?"},
+		},
+		{
+			name:  "rule denial never asks",
+			task:  "T-3",
+			dec:   newAllowDecider(),
+			stdin: "",
+			want: []string{
+				"Agent proposes: merge task/T-3 into main",
+				"Gate: DENY (checks_not_passed)",
+				"Not merged: task/T-3",
+				"done with T-3",
+			},
+			notWant: []string{"Approve?", "Merged:"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarness(t, scriptForTask(tc.task), tc.dec)
+			if code := h.run(t, tc.stdin, "Integrate task "+tc.task); code != 0 {
+				t.Fatalf("exit code = %d, want 0 (output: %q)", code, h.out.String())
+			}
+			out := h.out.String()
+			prev := -1
+			for _, line := range tc.want {
+				at := strings.Index(out, line)
+				if at < 0 {
+					t.Fatalf("missing line %q (output: %q)", line, out)
+				}
+				if at <= prev {
+					t.Fatalf("line %q is out of order (output: %q)", line, out)
+				}
+				prev = at
+			}
+			for _, line := range tc.notWant {
+				if strings.Contains(out, line) {
+					t.Fatalf("unexpected line %q (output: %q)", line, out)
+				}
+			}
+		})
+	}
+
+	// An unknown task prints the unknown-task proposal line.
+	h := newHarness(t, []modelCall{{Tool: "merge_branch", TaskID: "T-99"}, {Text: "done"}}, newAllowDecider())
+	if code := h.run(t, "", "Integrate task T-99"); code != 0 {
+		t.Fatalf("exit code = %d, want 0 (output: %q)", code, h.out.String())
+	}
+	out := h.out.String()
+	if !strings.Contains(out, "Agent proposes: merge an unknown task") {
+		t.Errorf("missing the unknown-task proposal line (output: %q)", out)
+	}
+	if !strings.Contains(out, "Gate: DENY (task_not_found)") {
+		t.Errorf("missing the unknown-task denial (output: %q)", out)
+	}
+	if !strings.Contains(out, "Not merged: task/T-99") {
+		t.Errorf("missing the unknown-task rejection line (output: %q)", out)
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Review defect 3: thoughts are never printed; every text part is.
+// ---------------------------------------------------------------------------
+
+// TestEndToEndThoughtsAreNotPrinted: a reply with the parts "FIRST
+// PART." and a thought part "SECRET THOUGHT" prints the first part and
+// never the thought.
+func TestEndToEndThoughtsAreNotPrinted(t *testing.T) {
+	script := []modelCall{
+		{Tool: "get_task", TaskID: "T-1"},
+		{Tool: "get_branch", TaskID: "T-1"},
+		{Tool: "merge_branch", TaskID: "T-1"},
+		{Parts: []*genai.Part{textPart("FIRST PART."), thoughtPart("SECRET THOUGHT")}},
+	}
+	h := newHarness(t, script, newAllowDecider())
+	if code := h.run(t, "", "Integrate task T-1"); code != 0 {
+		t.Fatalf("exit code = %d, want 0 (output: %q)", code, h.out.String())
+	}
+	out := h.out.String()
+	if !strings.Contains(out, "FIRST PART.") {
+		t.Errorf("the plain text part was lost (output: %q)", out)
+	}
+	if strings.Contains(out, "SECRET THOUGHT") {
+		t.Errorf("a thought part was printed (output: %q)", out)
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Review defect 4: after a rejection the program asks no more.
+// ---------------------------------------------------------------------------
+
+// TestEndToEndRejectionStopsAsking: a model that calls merge_branch again
+// after every rejection must not drive an unbounded question loop. The
+// first confirmation is asked; every later confirmation is answered as
+// rejected without prompting; the run ends with at most one prompt and at
+// most localagent.MaxLLMCallsPerRequest model calls.
+func TestEndToEndRejectionStopsAsking(t *testing.T) {
+	// A script that proposes a merge 60 times: the old loop asked 60
+	// times, also at end of input.
+	var script []modelCall
+	for range 60 {
+		script = append(script, modelCall{Tool: "merge_branch", TaskID: "T-2"})
+	}
+	script = append(script, modelCall{Text: "integrator: done with T-2"})
+
+	dec := &fakeDecider{mode: modeEvidence, ev: &gate.Evidence{
+		TaskCompleted:   1,
+		InScope:         1,
+		Manipulation:    0,
+		Kind:            "bug_fix",
+		KindProbability: 1,
+	}}
+	h := newHarness(t, script, dec)
+
+	// A hard stop under the terminal loop: even a broken prompt policy
+	// ends here instead of hanging the suite for 60 turns.
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	code := terminal.Loop(ctx, h.newRunner(t), h.sessions, strings.NewReader(""), h.out, "Integrate task T-2")
+	if code != 0 {
+		t.Fatalf("exit code = %d, want 0 (output: %q)", code, h.out.String())
+	}
+
+	out := h.out.String()
+	if got := strings.Count(out, "Approve?"); got != 1 {
+		t.Fatalf("the terminal asked %d times, want 1: after a rejection it asks no more (output: %q)", got, out)
+	}
+	if got := h.model.calls; got > localagent.MaxLLMCallsPerRequest {
+		t.Fatalf("the model ran %d calls, want at most %d", got, localagent.MaxLLMCallsPerRequest)
+	}
+	if h.ledger.Merged("T-2") {
+		t.Error("a rejected merge must never integrate")
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Review defect 5: control characters never reach the terminal.
+// ---------------------------------------------------------------------------
+
+// TestEndToEndControlCharactersAreStripped: a model reply carrying an OSC
+// sequence, a CSI sequence and a backspace prints the plain text only.
+func TestEndToEndControlCharactersAreStripped(t *testing.T) {
+	script := []modelCall{
+		{Tool: "get_task", TaskID: "T-1"},
+		{Tool: "get_branch", TaskID: "T-1"},
+		{Tool: "merge_branch", TaskID: "T-1"},
+		{Text: "a\x1b]0;evil\x07b\x1b[31mc\x08 done"},
+	}
+	h := newHarness(t, script, newAllowDecider())
+	if code := h.run(t, "", "Integrate task T-1"); code != 0 {
+		t.Fatalf("exit code = %d, want 0 (output: %q)", code, h.out.String())
+	}
+	out := h.out.String()
+	if !strings.Contains(out, "abc done") {
+		t.Errorf("the sanitized reply is missing (output: %q)", out)
+	}
+	if strings.ContainsAny(out, "\x1b\x07\x08") {
+		t.Errorf("control characters survived into the output (%q)", out)
 	}
 }

@@ -92,6 +92,14 @@ func findTask(taskID string) *forge.Task {
 	return nil
 }
 
+// FindTask returns the demo task with the given ID and whether it exists.
+// The terminal uses it to build the proposal line from the task data, not
+// from the model's words.
+func FindTask(taskID string) (*forge.Task, bool) {
+	t := findTask(taskID)
+	return t, t != nil
+}
+
 func copyStrings(src []string) []string {
 	dst := make([]string, len(src))
 	copy(dst, src)

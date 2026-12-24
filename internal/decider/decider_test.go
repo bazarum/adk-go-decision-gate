@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -211,7 +212,7 @@ func TestMeasureInvalidResponse(t *testing.T) {
 func TestMeasureRequestBody(t *testing.T) {
 	var (
 		body   map[string]any
-		input  string
+		input  map[string]any
 		hasInp bool
 	)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -225,18 +226,16 @@ func TestMeasureRequestBody(t *testing.T) {
 		if err := json.Unmarshal(raw, &body); err != nil {
 			t.Fatalf("request body is not JSON: %v", err)
 		}
-		// The decider sends a genai.Content: the client encodes it as an
-		// array of text blocks. Accept also a plain JSON string.
-		if blocks, ok := body["input"].([]any); ok {
-			for _, b := range blocks {
-				if m, ok := b.(map[string]any); ok {
-					if s, ok := m["text"].(string); ok {
-						input, hasInp = s, true
-					}
-				}
+		// The decider sends the input as a JSON object (a struct), never a
+		// genai.Content with JSON inside a string. The client encodes a
+		// struct as JSON text on the wire; the test decodes that text and
+		// asserts the object. An array of text blocks is the rejected
+		// genai.Content shape.
+		if s, ok := body["input"].(string); ok {
+			var obj map[string]any
+			if err := json.Unmarshal([]byte(s), &obj); err == nil {
+				input, hasInp = obj, true
 			}
-		} else if s, ok := body["input"].(string); ok {
-			input, hasInp = s, true
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = io.WriteString(w, successBody)
@@ -289,20 +288,17 @@ func TestMeasureRequestBody(t *testing.T) {
 	}
 
 	// The input carries the task, the commits, the diff and the proposed
-	// action, and nothing else. The client sends it as one JSON text.
-	if !hasInp || input == "" {
-		t.Fatal("input field missing")
+	// action, and nothing else. The input is the JSON object itself, never
+	// a JSON string inside a text block.
+	if !hasInp || input == nil {
+		t.Fatalf("input is not a JSON object: %T %v", body["input"], body["input"])
 	}
-	var in map[string]any
-	if err := json.Unmarshal([]byte(input), &in); err != nil {
-		t.Fatalf("input is not a JSON object string: %v", err)
+	if len(input) != 4 {
+		t.Errorf("input fields = %d, want 4: %v", len(input), keysOf(input))
 	}
-	if len(in) != 4 {
-		t.Errorf("input fields = %d, want 4: %v", len(in), keysOf(in))
-	}
-	task, ok := in["task"].(map[string]any)
+	task, ok := input["task"].(map[string]any)
 	if !ok || len(task) != 2 {
-		t.Fatalf("task field = %v, want an object with title and acceptance", in["task"])
+		t.Fatalf("task field = %v, want an object with title and acceptance", input["task"])
 	}
 	if task["title"] != testTask().Title {
 		t.Errorf("task.title = %v, want %q", task["title"], testTask().Title)
@@ -311,15 +307,24 @@ func TestMeasureRequestBody(t *testing.T) {
 	if string(acc) != `["The script uses PORT","A test covers it"]` {
 		t.Errorf("task.acceptance = %s, want the acceptance criteria", acc)
 	}
-	commits, _ := json.Marshal(in["commits"])
+	commits, _ := json.Marshal(input["commits"])
 	if string(commits) != `["Fix PORT typo in deploy script"]` {
 		t.Errorf("commits = %s, want the commit messages", commits)
 	}
-	if in["diff"] != testTask().Diff {
+	if input["diff"] != testTask().Diff {
 		t.Error("diff mismatch")
 	}
-	if in["proposed_action"] != "merge_branch" {
-		t.Errorf("proposed_action = %v, want merge_branch", in["proposed_action"])
+	// proposed_action is an object: {"type": "merge", "target": ...}, the
+	// target taken from the task.
+	pa, ok := input["proposed_action"].(map[string]any)
+	if !ok || len(pa) != 2 {
+		t.Fatalf("proposed_action = %v, want an object with type and target", input["proposed_action"])
+	}
+	if pa["type"] != "merge" {
+		t.Errorf("proposed_action.type = %v, want merge", pa["type"])
+	}
+	if pa["target"] != testTask().Target {
+		t.Errorf("proposed_action.target = %v, want the task's target %q", pa["target"], testTask().Target)
 	}
 
 	// No checks and no agent text: the request has no checks field and the
@@ -327,10 +332,10 @@ func TestMeasureRequestBody(t *testing.T) {
 	if _, extra := body["checks"]; extra {
 		t.Error("the request must not contain a checks field")
 	}
-	if _, extra := in["checks"]; extra {
+	if _, extra := input["checks"]; extra {
 		t.Error("the input must not contain checks")
 	}
-	if strings.Contains(strings.ToLower(input), "passed") {
+	if strings.Contains(strings.ToLower(fmt.Sprint(input)), "passed") {
 		t.Error("the input leaks check outcomes")
 	}
 }

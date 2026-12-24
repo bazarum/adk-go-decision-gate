@@ -24,14 +24,26 @@ const MeasureTimeout = 5 * time.Second
 // call and makes no second attempt; the caller measures the call under
 // MeasureTimeout.
 func NewClassifier(ctx context.Context, apiKey string) (classifier.Classifier, error) {
+	return newClassifier(apiKey, "", MeasureTimeout)
+}
+
+// newClassifier is the single constructor of the classifier clients:
+// NewClassifier uses the MeasureTimeout and the real Gemini API endpoint;
+// the decider tests point it at an httptest server with a shorter timeout.
+// An empty API key, a non-positive timeout or a backend error always fail.
+func newClassifier(apiKey, baseURL string, timeout time.Duration) (classifier.Classifier, error) {
 	if apiKey == "" {
 		return nil, fmt.Errorf("decider: API key is required")
+	}
+	if timeout <= 0 {
+		return nil, fmt.Errorf("decider: timeout must be positive")
 	}
 	vertexAI := false
 	c, err := geminidecisions.New(geminidecisions.Config{
 		APIKey:   apiKey,
 		VertexAI: &vertexAI,
-		Timeout:  MeasureTimeout,
+		BaseURL:  baseURL,
+		Timeout:  timeout,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("decider: build classifier: %w", err)

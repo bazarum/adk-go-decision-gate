@@ -1,6 +1,6 @@
 ---
 name: tdd-rojo-semantico
-description: Consultar al planificar tareas test TDD sobre código Go aún sin implementar (stub panic): pruebas que nacen en rojo semántico, verificación del rojo con go test -run dirigido y evidencia del trazo del pánico.
+description: "Consultar al planificar tareas test TDD sobre código Go aún sin implementar (stub panic): pruebas que nacen en rojo semántico, verificación del rojo con go test -run dirigido y evidencia del trazo del pánico."
 metadata:
   # tipo permitido: spec|decision|metodologia|pitfall|referencia|workflow|interfaz|pantalla|evidencia|historia
   tipo: workflow
