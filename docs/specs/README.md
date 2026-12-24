@@ -54,7 +54,7 @@ Otros casos de MOTAAL que descarté:
 | D3 | Repositorio simulado, sin Git real ni código de MOTAAL | Se puede probar sin dar a un agente permiso de escritura sobre código |
 | D4 | Gemini 4 Hydrogen (`gemini-4-hydrogen`), nivel MEDIUM, configurable | Es el modelo de Gemini 4 orientado a velocidad y tareas de agente |
 | D5 | Gemini Decision 2 en Google Cloud con ADC | Sin claves de API: la identidad es la cuenta de servicio |
-| D6 | ADK fijado a un commit de `main` hasta que haya versión con `geminidecisions` | No está en la v2.11.0. La alternativa es escribir un adaptador propio |
+| D6 | ADK fijado a un commit de `main` hasta que haya versión con `geminidecisions` | **Decidido el 24-12-2026.** No está en la v2.11.0. El adaptador propio queda como plan B si falla la prueba técnica T0 |
 | D7 | Arranca en modo `shadow` | Toda integración pide confirmación hasta tener datos para automatizar |
 | D8 | Firestore en Cloud Run, memoria en local | Una confirmación pendiente no puede perderse al cambiar de instancia |
 | D9 | Contenido del repo en inglés; estas specs, en español | Son el documento de trabajo del autor |
@@ -89,5 +89,4 @@ Solo se ha comprobado que compilan: no se ha llamado a ningún modelo ni despleg
 
 ## Decisiones abiertas
 
-1. ¿ADK fijado a `main`, o adaptador propio sobre la v2.11.0 (D6)? La propuesta es `main`: menos código.
-2. Proyecto y región de Google Cloud. La spec usa variables.
+1. Proyecto y región de Google Cloud. La spec usa variables.
