@@ -5,8 +5,9 @@ metadata:
   tipo: workflow
   marcas:
     - {id: 2b9b53e2132c, tipo: mencion, loop: 0, fecha: 2026-12-24T13:04:56.146323Z, objetivo: build-the-decision-gate-terminal-demo-bu, tarea: "03"}
+    - {id: 506c9975fae2, tipo: mencion, loop: 0, fecha: 2026-12-24T13:14:16.006563Z, objetivo: build-the-decision-gate-terminal-demo-bu, tarea: "04"}
     - {id: 51235d1302ca, tipo: mencion, loop: 0, fecha: 2026-12-24T12:58:59.51067Z, objetivo: build-the-decision-gate-terminal-demo-bu, tarea: "02"}
-  ultima_marca: 2026-12-24T13:04:56.146323Z
+  ultima_marca: 2026-12-24T13:14:16.006563Z
   ultimo_uso_loop: 0
 ---
 
@@ -86,3 +87,32 @@ tidy reescribe `go.mod`/`go.sum` si falta cualquier require indirecto; en
 cambio, el check `grep -c '// indirect' go.sum` sigue siendo válido (mira
 `go.sum`, que en `dd8fe43` imprime 0, no `go.mod`, que imprime 32). No hay
 dependencias directas nuevas.
+## Matiz: acotar el grep al subárbol correcto
+
+Un criterio de verificación global («el único fichero del repo que importa
+X») puede ser legítimamente violado por otra tarea del mismo lote. Cuando
+ocurra, la verificación no se relaja: se acota al subárbol donde el criterio
+vale y se declara la exclusión explícitamente.
+
+Caso real (tarea 04 de
+`build-the-decision-gate-terminal-demo-bu`, objeción de la revisión 2 en la
+sección «Objeciones de arquitectura» de
+`plan/build-the-decision-gate-terminal-demo-bu/stream-1/04.md`): el criterio
+«`internal/agent/agent.go` es el único fichero que importa
+`google.golang.org/genai` de forma directa» era falso a alcance repo desde
+antes de empezar: `main.go` importa `genai` porque la tarea publicada 02 de
+arquitectura lo exige (import en blanco para que el tidy no lo descarte).
+Los criterios se corrigieron a «único fichero bajo `internal/`» y se
+conservaron en la revisión 5. Verificable en `be8b4f8`:
+`grep -rln 'google.golang.org/genai' --include='*.go' internal/` imprime solo
+`internal/agent/agent.go`, mientras el alcance repo listaría también
+`main.go`.
+
+Es el tercer caso del mismo criterio reincidente de exactitud + alcance, tras
+el patrón parcial `^go 1.26` ya enlazado arriba (la nota
+`stubs-literal-exacto.md`, commit `5809bb1`, que no se toca): literal
+exacto `panic("not implemented")`, patrón parcial `^go 1.26` y ahora
+alcance de grep. Regla operativa: al definir un grep de verificación, fijar
+primero el subárbol (`internal/`, no `.`), y si otra tarea del lote viola el
+criterio fuera de él, declarar la exclusión en el criterio en vez de cambiar
+el criterio o relajarlo.
