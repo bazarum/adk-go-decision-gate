@@ -3,6 +3,10 @@ name: contrato-exp-classifier
 description: Consultar antes de implementar el decisor en internal/decider; verifica cómo los tipos Binary/Choice de exp/classifier y el JSON del modelo encajan con gate.Evidence y las opciones de change_kind.
 metadata:
   tipo: referencia
+  marcas:
+    - {id: 452fe3bd9913, tipo: mencion, loop: 0, fecha: 2026-12-24T12:44:25.494201Z, objetivo: build-the-decision-gate-terminal-demo-bu, tarea: "01"}
+  ultima_marca: 2026-12-24T12:44:25.494201Z
+  ultimo_uso_loop: 0
 ---
 
 # Contrato de `exp/classifier` vs `gate.Evidence`
