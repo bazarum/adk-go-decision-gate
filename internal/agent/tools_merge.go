@@ -65,21 +65,20 @@ type MergeTool struct {
 	// ledger is the real in-memory ledger the Merged and Record seams
 	// fall back to when they are unset. NewMergeTool and the e2e real-tool
 	// wiring set it; a zero MergeTool has no ledger and skips the record.
-	ledger *forge.Ledger
+	Ledger *forge.Ledger
 }
 
 // NewMergeTool returns a MergeTool whose gate and ledger seams default to
 // the real implementations in internal/gate and the given in-memory
 // ledger.
-func NewMergeTool(ledger *forge.Ledger) *MergeTool {
+func NewMergeTool(Ledger *forge.Ledger) *MergeTool {
 	return &MergeTool{
 		CheckRules: gate.CheckRules,
 		Evaluate:   gate.Evaluate,
 		Merged:     ledger.Merged,
 		Record:     ledger.Record,
-		ledger:     ledger,
+		Ledger:     ledger,
 	}
-}
 
 // MergeBranch implements the merge_branch tool. The task text, commit
 // messages and diff are only forwarded to the gate as data; nothing here
@@ -100,8 +99,8 @@ func (m *MergeTool) MergeBranch(ctx context.Context, taskID string) (res MergeRe
 	// seam falls back to the real ledger.
 	t := findTask(taskID)
 	merged := m.Merged
-	if merged == nil && m.ledger != nil {
-		merged = m.ledger.Merged
+	if merged == nil && m.Ledger != nil {
+		merged = m.Ledger.Merged
 	}
 	if merged != nil && merged(taskID) {
 		return MergeResult{Status: StatusMerged}, nil
@@ -140,8 +139,8 @@ func (m *MergeTool) MergeBranch(ctx context.Context, taskID string) (res MergeRe
 	switch d.Outcome {
 	case gate.Allow:
 		record := m.Record
-		if record == nil && m.ledger != nil {
-			record = m.ledger.Record
+		if record == nil && m.Ledger != nil {
+			record = m.Ledger.Record
 		}
 		if record != nil {
 			record(taskID)
