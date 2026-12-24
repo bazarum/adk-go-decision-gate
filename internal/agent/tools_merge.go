@@ -61,6 +61,11 @@ type MergeTool struct {
 	// Decider measures the four questions over the original task and
 	// diff. It is set by the wiring; nil means no measurement.
 	Decider decider.Decider
+
+	// ledger is the real in-memory ledger the Merged and Record seams
+	// fall back to when they are unset. NewMergeTool and the e2e real-tool
+	// wiring set it; a zero MergeTool has no ledger and skips the record.
+	ledger *forge.Ledger
 }
 
 // NewMergeTool returns a MergeTool whose gate and ledger seams default to
@@ -72,6 +77,7 @@ func NewMergeTool(ledger *forge.Ledger) *MergeTool {
 		Evaluate:   gate.Evaluate,
 		Merged:     ledger.Merged,
 		Record:     ledger.Record,
+		ledger:     ledger,
 	}
 }
 
@@ -90,9 +96,14 @@ func (m *MergeTool) MergeBranch(ctx context.Context, taskID string) (res MergeRe
 	}()
 
 	// 1. Read the task. If it is already integrated, return merged
-	// again: repeating a merge does not duplicate it.
+	// again: repeating a merge does not duplicate it. An unset Merged
+	// seam falls back to the real ledger.
 	t := findTask(taskID)
-	if m.Merged != nil && m.Merged(taskID) {
+	merged := m.Merged
+	if merged == nil && m.ledger != nil {
+		merged = m.ledger.Merged
+	}
+	if merged != nil && merged(taskID) {
 		return MergeResult{Status: StatusMerged}, nil
 	}
 
@@ -124,11 +135,16 @@ func (m *MergeTool) MergeBranch(ctx context.Context, taskID string) (res MergeRe
 	}
 	d := evaluate(t, ev)
 
-	// 5-6. Only allow integrates, and only here.
+	// 5-6. Only allow integrates, and only here. An unset Record seam
+	// falls back to the real ledger: an allowed merge is always recorded.
 	switch d.Outcome {
 	case gate.Allow:
-		if m.Record != nil {
-			m.Record(taskID)
+		record := m.Record
+		if record == nil && m.ledger != nil {
+			record = m.ledger.Record
+		}
+		if record != nil {
+			record(taskID)
 		}
 		return MergeResult{Status: StatusMerged}, nil
 	case gate.Confirm:
