@@ -61,7 +61,7 @@ func (d *fakeDecider) Measure(ctx context.Context, t *forge.Task) (*gate.Evidenc
 }
 
 // newTestMergeTool returns a MergeTool wired entirely with test doubles:
-// no real gate rules, no real ledger, no network, and no panic stubs.
+// no real gate rules, no real ledger, no network, and no panicking doubles.
 func newTestMergeTool(ledger *fakeLedger, evaluate func(t *forge.Task, ev *gate.Evidence) gate.Decision) *MergeTool {
 	return &MergeTool{
 		CheckRules: func(t *forge.Task) []string { return nil },
