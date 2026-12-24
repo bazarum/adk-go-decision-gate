@@ -6,7 +6,8 @@ metadata:
   marcas:
     - {id: 42565e2193e0, tipo: mencion, loop: 0, fecha: 2026-12-24T12:58:26.055651Z, objetivo: build-the-decision-gate-terminal-demo-bu, tarea: "02"}
     - {id: 452fe3bd9913, tipo: mencion, loop: 0, fecha: 2026-12-24T12:44:25.494201Z, objetivo: build-the-decision-gate-terminal-demo-bu, tarea: "01"}
-  ultima_marca: 2026-12-24T12:58:26.055651Z
+    - {id: 460b078aec75, tipo: mencion, loop: 0, fecha: 2026-12-24T13:05:12.907746Z, objetivo: build-the-decision-gate-terminal-demo-bu, tarea: "03"}
+  ultima_marca: 2026-12-24T13:05:12.907746Z
   ultimo_uso_loop: 0
 ---
 
@@ -102,10 +103,15 @@ obtienen directamente de `BinaryAnswer` y `ChoiceAnswer`.
 
 ## Tareas que la consumen
 
-- La tarea construcción del esqueleto de `internal/decider` (stream-2): usa los nombres
-  de tipo (`classifier.Binary`, `classifier.Choice`, `classifier.Question`,
-  `classifier.Response`) para definir la interfaz `decider.Decider`
-  (`Measure(ctx, t *forge.Task) (*gate.Evidence, error)`) y el fake.
+- La tarea construcción del esqueleto de `internal/decider` (stream-1, tarea 03,
+  commit dd8fe43; ya construida, ficheros `internal/decider/decider.go` e
+  `internal/decider/classifier_import.go`): los nombres de tipo del paquete
+  (`classifier.Binary`, `classifier.Choice`, `classifier.Question`,
+  `classifier.Response`) quedan reservados para la implementación del decisor;
+  el esqueleto solo reserva las importaciones (en blanco) y define la interfaz
+  `decider.Decider`, que quedó como esta entrada predice:
+  `Measure(ctx context.Context, t *forge.Task) (*gate.Evidence, error)`. La línea
+  siguiente (implementación del decisor, stream-2) sigue siendo futura.
 - La tarea de implementación del decisor (stream-2): usa el mapeo campo a campo de
   `## Conclusión` para construir las cuatro preguntas, poblar `gate.Evidence` y
   convertir `RefusalAnswer`, `ErrMalformedResponse` y errores de `Classify` en
