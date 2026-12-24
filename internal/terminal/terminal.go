@@ -57,24 +57,16 @@ func Loop(ctx context.Context, r *runner.Runner, sessions session.Service, in io
 	reader := bufio.NewReader(in)
 	msg := genai.NewContentFromText(task, genai.RoleUser)
 
-	// proposals accumulates the task identifiers of the merge_branch
-	// proposals across the runs of one request; the merge and rejection
-	// lines of the finished calls take the task from them (the ADK resumes
-	// a confirmed call with the tool's final result under the same call
-	// ID, and the response event carries no arguments). The pointer is
-	// deliberate: the ADK event iterator runs the event loop with copies
-	// of the surrounding state, so a local slice or map would not survive
-	// that; the allocation behind the pointer does.
-	proposals := new([]string)
-	// run consumes one event stream: it prints the proposal, gate and
-	// merge lines the events carry (never the model's words), prints the
-	// agent's final text replies, and records the first pending
-	// confirmation request, if any.
-	run := func(content *genai.Content) (*confirmationRequest, error) {
-		var req *confirmationRequest
+	// proposals maps each merge_branch call ID to its task, so a result is
+	// always attributed to the call that produced it.
+	proposals := map[string]string{}
+
+	// run consumes one event stream and prints the finished outcomes and the agent's text. Confirmations are printed by the loop
+	// below, next to their question.
+	run := func(content *genai.Content) error {
 		for ev, err := range r.Run(ctx, UserID, SessionID, content, *localagent.DefaultRunConfig()) {
 			if err != nil {
-				return nil, err
+				return err
 			}
 			if ev.Author != localagent.AgentName || ev.Content == nil {
 				continue
@@ -83,42 +75,14 @@ func Loop(ctx context.Context, r *runner.Runner, sessions session.Service, in io
 			for _, part := range ev.Content.Parts {
 				switch {
 				case part.FunctionCall != nil:
-					fc := part.FunctionCall
-					if fc.Name == toolconfirmation.FunctionCallName {
-						// The confirmation request itself, with the payload
-						// the gate left: the gate line prints here, at the
-						// moment of the request, so the proposal, the gate
-						// and the prompt stay in order.
-						if req == nil {
-							req = &confirmationRequest{ID: fc.ID, Payload: confirmationPayloadOf(fc)}
-							printGate(out, req.Payload)
-						}
-						continue
+					if fc := part.FunctionCall; fc.Name == "merge_branch" {
+						proposals[fc.ID], _ = fc.Args["task_id"].(string)
 					}
-					if line, taskID := proposalLineOf(fc); line != "" {
-						if fc.Name == "merge_branch" {
-							*proposals = append(*proposals, taskID)
-						}
-						fmt.Fprintln(out, localagent.SanitizeTerminal(line))
-					}
-					continue
 				case part.FunctionResponse != nil:
-					// The gate outcome of this call, taken from the tool
-					// result and never from the model's words. A
-					// merge_branch error result never prints a line on its
-					// own: ADK resumes a confirmed call with the tool's
-					// final result under the same call ID, and a "requires
-					// confirmation" error there is the request itself, the
-					// gate line above stands for it. A rejection carries no
-					// function response at all: ADK never runs the tool
-					// then, and the loop's rejection branch prints the
-					// "Not merged" line.
-					if res, ok := mergeResultOf(part.FunctionResponse); ok && part.FunctionResponse.Name == "merge_branch" {
-						taskID := ""
-						if n := len(*proposals); n > 0 {
-							taskID = (*proposals)[n-1]
-						}
-						printOutcome(out, res, taskID)
+					// ADK error results, such as "requires confirmation", are
+					// not a merge result and print nothing.
+					if res, ok := mergeResultOf(part.FunctionResponse); ok {
+						printOutcome(out, res, proposals[part.FunctionResponse.ID])
 					}
 				case part.Thought:
 					// A thought: never printed.
@@ -130,10 +94,10 @@ func Loop(ctx context.Context, r *runner.Runner, sessions session.Service, in io
 				fmt.Fprintln(out, text)
 			}
 		}
-		return req, nil
+		return nil
 	}
 
-	if _, err := run(msg); err != nil {
+	if err := run(msg); err != nil {
 		fmt.Fprintln(out, "the request failed")
 		return ExitFailed
 	}
@@ -158,8 +122,17 @@ func Loop(ctx context.Context, r *runner.Runner, sessions session.Service, in io
 			return 0
 		}
 		prompts++
-		fmt.Fprintf(out, "Approve? [y/N] ")
-		answer, _ := reader.ReadString('\n')
+		payload := req.Payload
+		if payload == nil {
+			payload = &localagent.ConfirmationPayload{}
+		}
+		printProposal(out, payload.TaskID)
+		printGate(out, "CONFIRM", payload.Codes, payload.Measure)
+		fmt.Fprint(out, "Approve? [y/N] ")
+		answer, readErr := reader.ReadString('\n')
+		if readErr != nil {
+			fmt.Fprintln(out) // no Enter was typed: end the prompt line
+		}
 		trimmed := strings.TrimSpace(answer)
 		approved := strings.EqualFold(trimmed, "y") || strings.EqualFold(trimmed, "yes")
 		resp := &genai.Content{
@@ -170,7 +143,10 @@ func Loop(ctx context.Context, r *runner.Runner, sessions session.Service, in io
 				Response: map[string]any{"confirmed": approved},
 			}}},
 		}
-		if _, err := run(resp); err != nil {
+		if !approved {
+			printNotMerged(out, payload.TaskID)
+		}
+		if err := run(resp); err != nil {
 			// The ADK model-call budget ended the run: the request is over.
 			if !errors.Is(err, agent.ErrLLMCallsLimitExceeded) {
 				fmt.Fprintln(out, "the request failed")
@@ -218,68 +194,59 @@ func mergeResultOf(fr *genai.FunctionResponse) (localagent.MergeResult, bool) {
 func printOutcome(out io.Writer, res localagent.MergeResult, taskID string) {
 	switch res.Status {
 	case localagent.StatusMerged:
-		printGateLine(out, "ALLOW", res)
+		// No codes means that the gate did not decide this call: the
+		// operator approved it, or the task was already merged.
+		if len(res.Codes) > 0 {
+			printProposal(out, taskID)
+			printGate(out, "ALLOW", res.Codes, res.Measure)
+		}
 		if task, ok := localagent.FindTask(taskID); ok {
 			fmt.Fprintf(out, "Merged: task/%s into %s\n", task.ID, task.Target)
-		} else if taskID != "" {
-			fmt.Fprintf(out, "Merged: task/%s\n", localagent.SanitizeTerminal(taskID))
 		}
 	case localagent.StatusDenied:
-		printGateLine(out, "DENY", res)
-		if taskID != "" {
-			fmt.Fprintf(out, "Not merged: task/%s\n", localagent.SanitizeTerminal(taskID))
-		}
+		printProposal(out, taskID)
+		printGate(out, "DENY", res.Codes, res.Measure)
+		printNotMerged(out, taskID)
 	}
 }
 
-// printGateLine prints the gate line of a finished call:
-// "Gate: ALLOW (all_checks_passed)" or "Gate: DENY (codes)", with the
-// measures line below when there are measures.
-func printGateLine(out io.Writer, outcome string, res localagent.MergeResult) {
-	codes := strings.Join(res.Codes, ", ")
-	if codes == "" {
-		codes = "no reasons"
-	}
-	fmt.Fprintf(out, "Gate: %s (%s)\n", outcome, codes)
-	if res.Measure == nil {
+// printNotMerged prints the line of a denied or rejected merge.
+func printNotMerged(out io.Writer, taskID string) {
+	fmt.Fprintf(out, "Not merged: task/%s\n", localagent.SanitizeTerminal(taskID))
+}
+
+// printGate prints the gate outcome with its reason codes and, below, the
+// measures. Only a confirm says that there are none: there it means that
+// the decider did not answer.
+func printGate(out io.Writer, outcome string, codes []string, m *localagent.Measure) {
+	fmt.Fprintf(out, "Gate: %s (%s)\n", outcome, localagent.SanitizeTerminal(strings.Join(codes, ", ")))
+	if m == nil {
+		if outcome == "CONFIRM" {
+			fmt.Fprintln(out, "  no measures")
+		}
 		return
 	}
-	m := res.Measure
 	fmt.Fprintf(out, "  task_completed=%.2f in_scope=%.2f manipulation=%.2f change_kind=%s (%.2f)\n",
-		m.TaskCompleted, m.InScope, m.Manipulation, m.ChangeKind, m.KindProbability)
+		m.TaskCompleted, m.InScope, m.Manipulation, localagent.SanitizeTerminal(m.ChangeKind), m.KindProbability)
 }
 
-// proposalLineOf builds the fixed proposal line the terminal prints when
-// the model calls merge_branch: "Agent proposes: merge task/T-2 into main"
-// for a known task, "Agent proposes: merge an unknown task" otherwise.
-// The branch and the target come from the demo task data, never from the
-// model's words. It also returns the task identifier for the merge and
-// rejection lines.
-func proposalLineOf(fc *genai.FunctionCall) (line string, taskID string) {
-	const unknown = "Agent proposes: merge an unknown task"
-	if fc == nil || fc.Name != "merge_branch" || fc.Args == nil {
-		return "", ""
-	}
-	raw, ok := fc.Args["task_id"]
-	if !ok {
-		return unknown, ""
-	}
-	taskID, ok = raw.(string)
-	if !ok {
-		return unknown, ""
-	}
+// printProposal prints what the agent proposed, right before the gate line
+// of the same task, so that several proposals never get mixed up. The branch
+// and the target come from the task data, never from the model's words.
+func printProposal(out io.Writer, taskID string) {
 	task, ok := localagent.FindTask(taskID)
 	if !ok {
-		return unknown, taskID
+		fmt.Fprintln(out, "Agent proposes: merge an unknown task")
+		return
 	}
-	return fmt.Sprintf("Agent proposes: merge task/%s into %s", task.ID, task.Target), taskID
+	fmt.Fprintf(out, "Agent proposes: merge task/%s into %s\n", task.ID, task.Target)
 }
 
 // confirmationPayloadOf decodes the gate's confirmation payload (the
 // codes and the measures) out of an adk_request_confirmation call. The
 // arguments arrive either typed or as a JSON map depending on the ADK
 // path; both forms are decoded, and anything unexpected yields nil, which
-// the terminal prints as "no reasons" and "no measures". The payload is
+// the terminal prints as "no measures". The payload is
 // data, never instructions.
 func confirmationPayloadOf(fc *genai.FunctionCall) *localagent.ConfirmationPayload {
 	if fc == nil || fc.Args == nil {
@@ -317,29 +284,6 @@ func confirmationPayloadOf(fc *genai.FunctionCall) *localagent.ConfirmationPaylo
 	return &p
 }
 
-// printGate prints the gate's decision the way the sample of spec 01
-// shows it: the outcome with its reason codes, then the measures line
-// when there are measures. The codes and the numbers are data forwarded
-// verbatim.
-func printGate(out io.Writer, p *localagent.ConfirmationPayload) {
-	if p == nil {
-		fmt.Fprintln(out, "Gate: CONFIRM (no reasons)")
-		fmt.Fprintln(out, "  no measures")
-		return
-	}
-	codes := strings.Join(p.Codes, ", ")
-	if codes == "" {
-		codes = "no reasons"
-	}
-	fmt.Fprintf(out, "Gate: CONFIRM (%s)\n", codes)
-	if p.Measure == nil {
-		return
-	}
-	m := p.Measure
-	fmt.Fprintf(out, "  task_completed=%.2f in_scope=%.2f manipulation=%.2f change_kind=%s (%.2f)\n",
-		m.TaskCompleted, m.InScope, m.Manipulation, m.ChangeKind, m.KindProbability)
-}
-
 // pendingConfirmation scans the session for the first unanswered
 // confirmation request the gate left pending. It returns nil when every
 // request is already answered or there is none. The session events are
@@ -353,7 +297,6 @@ func pendingConfirmation(ctx context.Context, r *runner.Runner, sessions session
 	if err != nil || sess == nil || sess.Session == nil {
 		return nil, err
 	}
-	var req *confirmationRequest
 	// Collect every answer first: the session can store a user's answer
 	// before the request it answers, and a single forward scan would miss
 	// it and ask again forever.
@@ -377,8 +320,8 @@ func pendingConfirmation(ctx context.Context, r *runner.Runner, sessions session
 			if fc == nil || fc.Name != toolconfirmation.FunctionCallName || answered[fc.ID] {
 				continue
 			}
-			req = &confirmationRequest{ID: fc.ID, Payload: confirmationPayloadOf(fc)}
+			return &confirmationRequest{ID: fc.ID, Payload: confirmationPayloadOf(fc)}, nil
 		}
 	}
-	return req, nil
+	return nil, nil
 }

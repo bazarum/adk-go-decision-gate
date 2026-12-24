@@ -227,7 +227,7 @@ func MergeBranchCtx(ctx context.Context, hitl hitlContext, m *MergeTool, taskID 
 		return MergeResult{Status: StatusConfirm, Codes: d.Codes, Measure: MeasureFrom(ev)}, tool.ErrConfirmationRequired
 	default:
 		// Deny, or any invalid outcome: a failure is never permission.
-		return MergeResult{Status: StatusDenied, Codes: d.Codes}, nil
+		return MergeResult{Status: StatusDenied, Codes: d.Codes, Measure: MeasureFrom(ev)}, nil
 	}
 }
 

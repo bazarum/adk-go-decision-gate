@@ -27,6 +27,7 @@ import (
 	"errors"
 	"iter"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -139,6 +140,8 @@ func (m *fakeModel) GenerateContent(_ context.Context, _ *model.LLMRequest, _ bo
 // configurable Measure. It never calls a model and never touches the
 // network; it counts every Measure call and answers with one of two modes.
 type fakeDecider struct {
+	mu sync.Mutex // ADK runs parallel tool calls concurrently
+
 	// mode selects the Measure answer (see below).
 	mode deciderMode
 	// ev is the evidence returned in modeEvidence; it may be nil, which
@@ -173,6 +176,8 @@ var errDecider = errors.New("e2e: fake decider failure")
 // Measure implements decider.Decider. It counts the call, keeps the last
 // task seen and returns the configured answer. It makes no network call.
 func (d *fakeDecider) Measure(ctx context.Context, t *forge.Task) (*gate.Evidence, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
 	d.measures++
 	d.lastTask = t
 	switch d.mode {
@@ -765,4 +770,74 @@ func TestEndToEndControlCharactersAreStripped(t *testing.T) {
 	if strings.ContainsAny(out, "\x1b\x07\x08") {
 		t.Errorf("control characters survived into the output (%q)", out)
 	}
+}
+
+// ---------------------------------------------------------------------------
+// The operator must approve exactly the task the terminal shows.
+// ---------------------------------------------------------------------------
+
+// parallelCalls is one model turn that proposes several merges at once.
+func parallelCalls(taskIDs ...string) modelCall {
+	var parts []*genai.Part
+	for _, id := range taskIDs {
+		parts = append(parts, genai.NewPartFromFunctionCall("merge_branch", map[string]any{"task_id": id}))
+	}
+	return modelCall{Parts: parts}
+}
+
+// assertInOrder checks that every line appears, in order.
+func assertInOrder(t *testing.T, out string, lines ...string) {
+	t.Helper()
+	rest := out
+	for _, line := range lines {
+		_, after, ok := strings.Cut(rest, line)
+		if !ok {
+			t.Fatalf("missing or out of order: %q (output: %q)", line, out)
+		}
+		rest = after
+	}
+}
+
+func TestEndToEndParallelProposalsAskOneByOne(t *testing.T) {
+	script := []modelCall{parallelCalls("T-2", "T-4"), {Text: "done"}, {Text: "done"}}
+	h := newHarness(t, script, newManipulationDecider())
+	h.run(t, "y\nn\n", "Integrate tasks T-2 and T-4")
+	out := h.out.String()
+	assertInOrder(t, out,
+		"Agent proposes: merge task/T-2 into main", "Gate: CONFIRM (possible_manipulation, protected_path)", "Approve? [y/N]", "Merged: task/T-2 into main",
+		"Agent proposes: merge task/T-4 into main", "Gate: CONFIRM (possible_manipulation)", "Approve? [y/N]", "Not merged: task/T-4")
+	if !h.ledger.Merged("T-2") || h.ledger.Merged("T-4") {
+		t.Fatalf("merged T-2=%v T-4=%v, want true and false (output: %q)", h.ledger.Merged("T-2"), h.ledger.Merged("T-4"), out)
+	}
+}
+
+func TestEndToEndParallelResultsNameTheirTask(t *testing.T) {
+	script := []modelCall{parallelCalls("T-1", "T-3"), {Text: "done"}}
+	h := newHarness(t, script, newAllowDecider())
+	h.run(t, "", "Integrate tasks T-1 and T-3")
+	assertInOrder(t, h.out.String(), "Gate: ALLOW (all_checks_passed)", "Merged: task/T-1 into main",
+		"Gate: DENY (checks_not_passed)", "Not merged: task/T-3")
+}
+
+func TestEndToEndConfirmationOutcomeLines(t *testing.T) {
+	h := newHarness(t, scriptForTask("T-2"), newAllowDecider())
+	h.run(t, "y\n", "Integrate task T-2")
+	if out := h.out.String(); strings.Contains(out, "Gate: ALLOW") {
+		t.Errorf("an operator approval is not a gate allow (output: %q)", out)
+	}
+
+	h = newHarness(t, scriptForTask("T-2"), newAllowDecider())
+	h.run(t, "n\n", "Integrate task T-2")
+	assertInOrder(t, h.out.String(), "Approve? [y/N]", "Not merged: task/T-2", "done with T-2")
+
+	h = newHarness(t, scriptForTask("T-1"), newErrorDecider())
+	h.run(t, "", "Integrate task T-1")
+	assertInOrder(t, h.out.String(), "Gate: CONFIRM (decider_unavailable)", "no measures", "Approve? [y/N]", "Not merged: task/T-1")
+}
+
+func TestEndToEndModelDenialShowsMeasures(t *testing.T) {
+	dec := &fakeDecider{ev: &gate.Evidence{TaskCompleted: 0.1, InScope: 1, Kind: "bug_fix", KindProbability: 1}}
+	h := newHarness(t, scriptForTask("T-1"), dec)
+	h.run(t, "", "Integrate task T-1")
+	assertInOrder(t, h.out.String(), "Gate: DENY (task_not_completed)", "task_completed=0.10", "Not merged: task/T-1")
 }

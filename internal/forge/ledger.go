@@ -1,9 +1,13 @@
 package forge
 
+import "sync"
+
 // Ledger records merge integrations in memory. It is idempotent: recording
 // the same task twice does not duplicate the merge. Everything is lost when
-// the program exits.
+// the program exits. It is safe for concurrent use: ADK runs the tool calls of
+// one model turn in parallel.
 type Ledger struct {
+	mu     sync.Mutex
 	merged map[string]bool
 }
 
@@ -14,6 +18,8 @@ func NewLedger() *Ledger {
 
 // Record marks the task as merged. Repeating a merge does not duplicate it.
 func (l *Ledger) Record(taskID string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
 	if l.merged == nil {
 		l.merged = map[string]bool{}
 	}
@@ -22,5 +28,7 @@ func (l *Ledger) Record(taskID string) {
 
 // Merged reports whether the task has already been merged.
 func (l *Ledger) Merged(taskID string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
 	return l.merged[taskID]
 }
