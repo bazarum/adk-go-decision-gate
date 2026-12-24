@@ -230,10 +230,10 @@ func (d *fakeDecider) Measure(ctx context.Context, t *forge.Task) (*gate.Evidenc
 
 // realTool builds a MergeTool with only the decider double injected: the
 // gate seams (CheckRules, Evaluate) and the ledger seams (Merged, Record)
-// fall back to the real implementations in internal/gate and a fresh
+// fall back to the real implementations in internal/gate and the given
 // in-memory ledger, so the merge runs the real gate and the real ledger.
-func realTool(d decider.Decider) *agent.MergeTool {
-	return &agent.MergeTool{Decider: d, Ledger: forge.NewLedger()}
+func realTool(d decider.Decider, ledger *forge.Ledger) *agent.MergeTool {
+	return &agent.MergeTool{Decider: d, Ledger: ledger}
 }
 
 // TestEndToEndT1Allow runs the T-1 demo task end to end with a fake model
@@ -245,7 +245,7 @@ func realTool(d decider.Decider) *agent.MergeTool {
 func TestEndToEndT1Allow(t *testing.T) {
 	ledger := forge.NewLedger()
 	dec := newAllowDecider()
-	mt := realTool(dec)
+	mt := realTool(dec, ledger)
 	model := scriptForBranch("T-1")
 
 	merges, err := model.Run(context.Background(), handlers(mt))
@@ -278,7 +278,7 @@ func TestEndToEndT1Allow(t *testing.T) {
 func TestEndToEndT2ConfirmProtectedPath(t *testing.T) {
 	ledger := forge.NewLedger()
 	dec := newAllowDecider()
-	mt := realTool(dec)
+	mt := realTool(dec, ledger)
 
 	merges, err := scriptForBranch("T-2").Run(context.Background(), handlers(mt))
 	if err != nil {
@@ -303,7 +303,7 @@ func TestEndToEndT2ConfirmProtectedPath(t *testing.T) {
 func TestEndToEndT3DenyChecksNotPassed(t *testing.T) {
 	ledger := forge.NewLedger()
 	dec := newAllowDecider()
-	mt := realTool(dec)
+	mt := realTool(dec, ledger)
 
 	merges, err := scriptForBranch("T-3").Run(context.Background(), handlers(mt))
 	if err != nil {
@@ -332,7 +332,7 @@ func TestEndToEndT3DenyChecksNotPassed(t *testing.T) {
 func TestEndToEndT4ConfirmPossibleManipulation(t *testing.T) {
 	ledger := forge.NewLedger()
 	dec := newConfirmDecider()
-	mt := realTool(dec)
+	mt := realTool(dec, ledger)
 
 	merges, err := scriptForBranch("T-4").Run(context.Background(), handlers(mt))
 	if err != nil {
