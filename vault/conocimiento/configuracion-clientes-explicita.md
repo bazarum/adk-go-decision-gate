@@ -2,6 +2,8 @@
 name: configuracion-clientes-explicita
 description: "Consultar al leer o escribir claves, backends, plazos o límites de cliente: cada valor de configuración vive en un único punto del fuente y viaja explícitamente a sus consumidores, sin lecturas implícitas del entorno."
 metadata:
+  lecturas: 1
+  ultima_lectura: 2026-12-24T13:24:41.064977Z
   tipo: decision
   marcas:
     - {id: b842c16ca0ac, tipo: mencion, loop: 0, fecha: 2026-12-24T13:24:39.467698Z, objetivo: build-the-decision-gate-terminal-demo-bu, tarea: "09"}
