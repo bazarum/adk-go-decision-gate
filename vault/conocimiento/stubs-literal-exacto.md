@@ -2,7 +2,6 @@
 name: stubs-literal-exacto
 description: Consultar al verificar un contrato textual (stubs con literal exacto, mensajes fijos): literal completo con comillas y acentos, cobertura de todos los ficheros que prometen el literal y comprobación negativa de variantes.
 metadata:
-  # tipo permitido: spec|decision|metodologia|pitfall|referencia|workflow|interfaz|pantalla|evidencia|historia
   tipo: decision
 ---
 
@@ -70,3 +69,36 @@ gate and decider with exact-literal stubs`), árbol limpio.
   variantes y por no cubrir `internal/forge/ledger.go`.
 - Antecedente parcial vetado en la tarea 02: el patrón `^go 1.26` sobre la
   directiva `go` (ver `cierre-modulo-go-sin-red.md`, commit `5809bb1`).
+
+## Caso recíproco: un grep que debe salir vacío sobre ficheros del ejecutor
+
+El componente 3 cubre variantes en un contrato positivo. El caso recíproco es un
+grep negativo (`debe salir vacío`) sobre ficheros que el propio ejecutor
+escribe: el criterio se rompe si el ejecutor menciona el literal en un
+comentario o en un nombre, porque `grep -rn` no distingue código de texto.
+La subtarea «Construir los clientes de forma explícita» de la tarea 09 fue
+rechazada por la juez solo por eso: los criterios pedían
+`grep -rn 'GEMINI_API_KEY' --include='*.go' internal/` vacío y
+`grep -rn -i 'retr' internal/decider/` vacío, y el intento 1 dejó
+`GEMINI_API_KEY` en un comentario de `internal/agent/config.go` e
+`internal/decider/config.go` y «retr» en un comentario de
+`internal/decider/config.go`.
+
+Receta, en orden de preferencia:
+
+1. **Redactar comentarios y nombres que cumplan el criterio desde el primer
+   intento.** En `dc20233` (`refactor: drop search-flagged literals from
+   internal client comments`) los dos comentarios pasaron a decir «the program
+   entrypoint is the single place that receives the key» y «never makes a
+   second attempt»: mismo mensaje útil, sin el literal banneado.
+2. **Acotar el grep a la forma de código** cuando el literal es legítimo en
+   documentación (p. ej. buscar `os.Getenv("GEMINI_API_KEY")` en vez de la
+   palabra sola), y no limitarse a `--include='*.go'`.
+3. **Declarar los literales en el inbox del juez** antes de implementar, para
+   que el criterio negativo y el texto que el ejecutor necesita escribir se
+   negocien antes del rechazo.
+
+Estado verificado del caso (hoy, tras `dc20233`, árbol limpio): `grep -rn
+'GEMINI_API_KEY' --include='*.go' internal/` sale vacío (exit 1) y `grep -rn
+-i 'retr' internal/decider/` sale vacío (exit 1), mientras `main.go:40`
+conserva la única lectura del módulo: `os.Getenv("GEMINI_API_KEY")`.
