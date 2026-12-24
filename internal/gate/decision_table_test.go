@@ -131,8 +131,10 @@ func TestDecisionTableNineRows(t *testing.T) {
 			name:     "row 4: task completed just above 0.20 does not deny",
 			task:     good,
 			evidence: ev(0.2000000001, 1, 0, 1, "bug_fix"),
-			outcome:  Allow,
-			codes:    []string{codeAllPassed},
+			// Row 4 no longer fires, but row 8 needs both measurements at
+			// 0.90, so row 9 confirms with low confidence.
+			outcome: Confirm,
+			codes:   []string{codeLowConfidence},
 		},
 		// Row 5: in_scope at the threshold denies, on both sides.
 		{
@@ -146,8 +148,10 @@ func TestDecisionTableNineRows(t *testing.T) {
 			name:     "row 5: in scope just above 0.20 does not deny",
 			task:     good,
 			evidence: ev(1, 0.2000000001, 0, 1, "bug_fix"),
-			outcome:  Allow,
-			codes:    []string{codeAllPassed},
+			// Row 5 no longer fires, but row 8 needs both measurements at
+			// 0.90, so row 9 confirms with low confidence.
+			outcome: Confirm,
+			codes:   []string{codeLowConfidence},
 		},
 		// Row 6: a file under deploy/ confirms, even with everything else
 		// at the allow values.
@@ -175,9 +179,9 @@ func TestDecisionTableNineRows(t *testing.T) {
 		},
 		// ...and kind probability below 0.80 confirms, on both sides.
 		{
-			name:     "row 7: kind probability at 0.80 needs review",
+			name:     "row 7: kind probability below 0.80 needs review",
 			task:     good,
-			evidence: ev(1, 1, 0, 0.80, "bug_fix"),
+			evidence: ev(1, 1, 0, 0.7999999999, "bug_fix"),
 			outcome:  Confirm,
 			codes:    []string{codeKindReview},
 		},
