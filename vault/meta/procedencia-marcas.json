@@ -4,6 +4,9 @@
     "506c9975fae2": "build-the-decision-gate-terminal-demo-bu",
     "51235d1302ca": "build-the-decision-gate-terminal-demo-bu"
   },
+  "conocimiento/configuracion-clientes-explicita.md": {
+    "b842c16ca0ac": "build-the-decision-gate-terminal-demo-bu"
+  },
   "conocimiento/contrato-exp-classifier.md": {
     "42565e2193e0": "build-the-decision-gate-terminal-demo-bu",
     "452fe3bd9913": "build-the-decision-gate-terminal-demo-bu",
@@ -13,6 +16,7 @@
     "fc3bddb4db85": "build-the-decision-gate-terminal-demo-bu"
   },
   "conocimiento/stubs-literal-exacto.md": {
-    "1d2a320c1e44": "build-the-decision-gate-terminal-demo-bu"
+    "1d2a320c1e44": "build-the-decision-gate-terminal-demo-bu",
+    "2827c2316e2c": "build-the-decision-gate-terminal-demo-bu"
   }
 }
