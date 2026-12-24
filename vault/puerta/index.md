@@ -1,11 +1,11 @@
 ---
 name: puerta-index
-description: Hard rules, model questions, decision table, human confirmation and audit log.
+description: Rules, model questions, decision table and confirmation in the terminal.
 ---
 
 # Decision gate
 
-Hard rules, model questions, decision table, human confirmation and audit log.
+Rules, model questions, decision table and confirmation in the terminal.
 
 **Source of truth:** [03-puerta-de-decision.md](../../docs/specs/03-puerta-de-decision.md)
 
@@ -13,12 +13,11 @@ Hard rules, model questions, decision table, human confirmation and audit log.
 
 - `gate.Evaluate` is pure, and a failure never becomes permission.
 - The order of the decision table and its reason codes.
-- An approval is valid for one commit only.
-- What the audit log must never contain.
+- Thresholds are examples, not calibrated values.
 
 ## Related
 
 - [Agent and tools](../agente/index.md)
-- [Evaluation](../evaluacion/index.md)
+- [Architecture](../arquitectura/index.md)
 
 Back to the [vault index](../index.md).

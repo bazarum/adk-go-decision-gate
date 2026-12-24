@@ -1,24 +1,24 @@
 ---
 name: arquitectura-index
-description: Packages, contracts, configuration, storage and dependencies.
+description: Packages, contracts, dependencies and configuration.
 ---
 
 # Architecture
 
-Packages, contracts, configuration, storage and dependencies.
+Packages, contracts, dependencies and configuration.
 
 **Source of truth:** [02-arquitectura.md](../../docs/specs/02-arquitectura.md)
 
 ## Focus
 
-- Package boundaries: only `internal/decider` imports `exp/classifier`.
-- The pinned ADK version and plan B if the technical spike fails.
-- Startup validation of the configuration.
-- Atomic, idempotent merges in memory and Firestore.
+- A small terminal program: everything is in memory.
+- Only `internal/decider` imports `exp/classifier`.
+- The pinned ADK version, and no other direct dependencies.
+- The API key is the only configuration.
 
 ## Related
 
 - [Decision gate](../puerta/index.md)
-- [Deployment](../despliegue/index.md)
+- [Agent and tools](../agente/index.md)
 
 Back to the [vault index](../index.md).
