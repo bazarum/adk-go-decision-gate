@@ -46,16 +46,12 @@ func run(args []string) int {
 	ctx := context.Background()
 
 	// Decider client: Gemini API backend pinned, 5 s deadline, no retries.
-	// The Decider implementation of internal/decider (stream-2) consumes this
-	// client; until then the demo runs with a decider that reports no
-	// evidence, which the gate resolves to confirm, never to permission.
 	clf, err := decider.NewClassifier(ctx, apiKey)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "could not build the decision classifier")
 		return exitFailed
 	}
-	_ = clf // consumed by the decider implementation in a later task
-	dec := decider.NoEvidence{}
+	dec := decider.NewDecider(clf)
 
 	// Agent client: Gemini API backend pinned, key passed explicitly.
 	clientConfig, err := agent.NewClientConfig(apiKey)
