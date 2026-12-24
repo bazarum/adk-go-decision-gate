@@ -1,6 +1,6 @@
 ---
 name: rojo-tdd-en-asercion-sobre-codigo-real
-description: Consultar al escribir pruebas TDD contra stubs con panic("not implemented"): el rojo esperado debe llegar por aserciones que fallan ejecutando el código real (pánico recuperado y canalizado a la aserción), no por dobles que sustituyen la implementación y dan verde.
+description: "Consultar al escribir pruebas TDD contra stubs con panic(\"not implemented\"): el rojo esperado debe llegar por aserciones que fallan ejecutando el código real (pánico recuperado y canalizado a la aserción), no por dobles que sustituyen la implementación y dan verde."
 metadata:
   # tipo permitido: spec|decision|metodologia|pitfall|referencia|workflow|interfaz|pantalla|evidencia|historia
   tipo: decision
