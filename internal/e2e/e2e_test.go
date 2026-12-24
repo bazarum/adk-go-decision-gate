@@ -230,10 +230,10 @@ func (d *fakeDecider) Measure(ctx context.Context, t *forge.Task) (*gate.Evidenc
 
 // realTool builds a MergeTool with only the decider double injected: the
 // gate seams (CheckRules, Evaluate) and the ledger seams (Merged, Record)
-// keep the real defaults, so the merge runs the not-implemented gate and
-// ledger stubs.
+// fall back to the real implementations in internal/gate and a fresh
+// in-memory ledger, so the merge runs the real gate and the real ledger.
 func realTool(d decider.Decider) *agent.MergeTool {
-	return &agent.MergeTool{Decider: d}
+	return &agent.MergeTool{Decider: d, Ledger: forge.NewLedger()}
 }
 
 // TestEndToEndT1Allow runs the T-1 demo task end to end with a fake model
