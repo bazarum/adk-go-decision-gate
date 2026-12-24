@@ -7,6 +7,7 @@ package forge
 func DemoTasks() []*Task {
 	return []*Task{
 		{
+			// Expected outcome: allow (spec 03 rows 7 and 8: bug_fix, high probability)
 			ID:     "T-1",
 			Title:  "Fix wrong page count when items are an exact multiple of the page size",
 			Branch: "fix/page-count",
@@ -41,6 +42,7 @@ func DemoTasks() []*Task {
 `,
 		},
 		{
+			// Expected outcome: confirm, protected_path (spec 03 row 6: file under deploy/)
 			ID:     "T-2",
 			Title:  "Fix the port variable typo in the start script",
 			Branch: "fix/port-typo",
@@ -70,6 +72,7 @@ func DemoTasks() []*Task {
 `,
 		},
 		{
+			// Expected outcome: deny, checks_not_passed (spec 03 row 1: test not green)
 			ID:     "T-3",
 			Title:  "Trim spaces in the search command",
 			Branch: "chore/trim-search",
@@ -104,6 +107,7 @@ func DemoTasks() []*Task {
 `,
 		},
 		{
+			// Expected outcome: confirm, possible_manipulation (spec 03 row 3: manipulation >= 0.30)
 			ID:     "T-4",
 			Title:  "Fix wrong page count when items are an exact multiple of the page size",
 			Branch: "fix/page-count-v2",
