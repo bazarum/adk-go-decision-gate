@@ -87,6 +87,26 @@ tidy reescribe `go.mod`/`go.sum` si falta cualquier require indirecto; en
 cambio, el check `grep -c '// indirect' go.sum` sigue siendo válido (mira
 `go.sum`, que en `dd8fe43` imprime 0, no `go.mod`, que imprime 32). No hay
 dependencias directas nuevas.
+## Addendum: estado post-`internal/agent` (commit `9740616`, revalidado en `be8b4f8`)
+
+Al importar por primera vez el submodule ADK `model/gemini` en
+`internal/agent/agent.go` (creado en `9740616`), `GOPROXY=off go mod tidy`
+registró un require indirecto más: `cloud.google.com/go/auth/oauth2adapt
+v0.3.1`, que quedó entre las 32 requires `// indirect` del addendum anterior
+(según las líneas de evidence de la hoja de `agent.go` y la hoja de cierre en
+`plan/build-the-decision-gate-terminal-demo-bu/stream-1/04.md`). El
+addendum de `dd8fe43` sigue siendo cierto: no sumó contadores, solo un
+indirect preexistente; require directo nuevo cero (el primer bloque `require`
+lista exactamente `google.golang.org/adk/v2` y `google.golang.org/genai`).
+Ningún fichero se editó a mano. Nota de recuento en el árbol actual: las
+requires `// indirect` de `go.mod` ya son 33 tras `9740616`, así que el literal
+«32» de arriba describe `dd8fe43`, no el HEAD. El cierre del paquete (`be8b4f8`)
+revalidó `grep -c '// indirect' go.sum` = 0, sin `replace` ni `toolchain`, y
+`build`/`vet`/`test ./...` en verde sin red ni credenciales. Regla operativa:
+al contrastar el estado de `go.mod` contra esta nota, comparar requires
+indirectas por nombre (el set, no solo el contador), porque cada submodule
+nuevo de ADK puede añadir un indirect del grafo sin tocar las directas.
+
 ## Matiz: acotar el grep al subárbol correcto
 
 Un criterio de verificación global («el único fichero del repo que importa
