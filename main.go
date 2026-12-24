@@ -14,20 +14,15 @@ import (
 	"os"
 	"strings"
 
+	"google.golang.org/adk/v2/artifact"
+	"google.golang.org/adk/v2/memory"
 	"google.golang.org/adk/v2/runner"
-	"google.golang.org/genai"
+	"google.golang.org/adk/v2/session"
 
 	"github.com/bazarum/adk-go-decision-gate/internal/agent"
 	"github.com/bazarum/adk-go-decision-gate/internal/decider"
 	"github.com/bazarum/adk-go-decision-gate/internal/forge"
-)
-
-const (
-	appName    = "adk-go-decision-gate"
-	userID     = "operator"
-	sessionID  = "terminal"
-	exitNoKey  = 2
-	exitFailed = 1
+	"github.com/bazarum/adk-go-decision-gate/internal/terminal"
 )
 
 func main() {
@@ -40,7 +35,7 @@ func run(args []string) int {
 	apiKey := os.Getenv("GEMINI_API_KEY")
 	if apiKey == "" {
 		fmt.Fprintln(os.Stderr, "GEMINI_API_KEY is not set")
-		return exitNoKey
+		return terminal.ExitNoKey
 	}
 
 	ctx := context.Background()
@@ -49,7 +44,7 @@ func run(args []string) int {
 	clf, err := decider.NewClassifier(ctx, apiKey)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "could not build the decision classifier")
-		return exitFailed
+		return terminal.ExitFailed
 	}
 	dec := decider.NewDecider(clf)
 
@@ -57,57 +52,47 @@ func run(args []string) int {
 	clientConfig, err := agent.NewClientConfig(apiKey)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "could not build the agent client")
-		return exitFailed
+		return terminal.ExitFailed
 	}
 
 	ledger := forge.NewLedger()
 	a, err := agent.New(ctx, clientConfig, dec, ledger)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "could not build the integrator agent")
-		return exitFailed
+		return terminal.ExitFailed
 	}
 
-	r, err := runner.NewInMemory(appName, a)
+	// The session service is owned here so the terminal loop can read the
+	// session back to find pending confirmation requests.
+	sessions := session.InMemoryService()
+	r, err := runner.New(runner.Config{
+		AppName:           terminal.AppName,
+		Agent:             a,
+		SessionService:    sessions,
+		ArtifactService:   artifact.InMemoryService(),
+		MemoryService:     memory.InMemoryService(),
+		AutoCreateSession: true,
+	})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "could not build the runner")
-		return exitFailed
+		return terminal.ExitFailed
 	}
 
-	// One request argument, as documented: a task to integrate.
+	// One request argument, as documented: a task to integrate. A single
+	// bufio.Reader is shared over stdin for the whole program.
+	in := bufio.NewReader(os.Stdin)
 	var task string
 	if len(args) > 0 {
 		task = strings.Join(args, " ")
 	} else {
 		fmt.Print("Task to integrate: ")
-		line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+		line, _ := in.ReadString('\n')
 		task = strings.TrimSpace(line)
 	}
 	if task == "" {
 		fmt.Fprintln(os.Stderr, "a task is required")
-		return exitFailed
+		return terminal.ExitFailed
 	}
 
-	return terminalLoop(ctx, r, task)
-}
-
-// terminalLoop runs one request of the integrator agent and prints the
-// agent's reply events. The run config bounds the model calls to
-// agent.MaxLLMCallsPerRequest (8) per request.
-func terminalLoop(ctx context.Context, r *runner.Runner, task string) int {
-	msg := genai.NewContentFromText(task, genai.RoleUser)
-	for ev, err := range r.Run(ctx, userID, sessionID, msg, *agent.DefaultRunConfig()) {
-		if err != nil {
-			fmt.Fprintln(os.Stderr, "the request failed")
-			return exitFailed
-		}
-		if ev.Content == nil || ev.Author != agent.AgentName {
-			continue
-		}
-		for _, part := range ev.Content.Parts {
-			if part.Text != "" {
-				fmt.Println(part.Text)
-			}
-		}
-	}
-	return 0
+	return terminal.Loop(ctx, r, sessions, in, os.Stdout, task)
 }

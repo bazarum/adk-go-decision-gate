@@ -2,11 +2,32 @@ package agent
 
 import (
 	"context"
+	"errors"
 	"testing"
+
+	"google.golang.org/adk/v2/tool"
+	"google.golang.org/adk/v2/tool/toolconfirmation"
 
 	"github.com/bazarum/adk-go-decision-gate/internal/forge"
 	"github.com/bazarum/adk-go-decision-gate/internal/gate"
 )
+
+// fakeHitl is the test double for the ADK human-in-the-loop confirmation
+// pair: it records the request and replays a configured confirmation.
+type fakeHitl struct {
+	confirmation *toolconfirmation.ToolConfirmation
+	hint         string
+	payload      any
+	requested    int
+}
+
+func (f *fakeHitl) ToolConfirmation() *toolconfirmation.ToolConfirmation { return f.confirmation }
+
+func (f *fakeHitl) RequestConfirmation(hint string, payload any) error {
+	f.requested++
+	f.hint, f.payload = hint, payload
+	return nil
+}
 
 // fakeLedger is the in-memory test double for the ledger seam. It counts
 // every Record write so tests can assert how many times the merge was
@@ -56,14 +77,14 @@ func TestMergeBranchRuleFailsDeniesWithoutDecider(t *testing.T) {
 	ledger := newFakeLedger()
 	decider := &fakeDecider{ev: &gate.Evidence{TaskCompleted: 1}}
 	evaluateCalled := false
-	tool := newTestMergeTool(ledger, func(t *forge.Task, ev *gate.Evidence) gate.Decision {
+	mt := newTestMergeTool(ledger, func(t *forge.Task, ev *gate.Evidence) gate.Decision {
 		evaluateCalled = true
 		return gate.Decision{Outcome: gate.Allow}
 	})
-	tool.Decider = decider
-	tool.CheckRules = func(t *forge.Task) []string { return []string{"checks_not_passed"} }
+	mt.Decider = decider
+	mt.CheckRules = func(t *forge.Task) []string { return []string{"checks_not_passed"} }
 
-	res, err := tool.MergeBranch(context.Background(), "T-3")
+	res, err := mt.MergeBranch(context.Background(), "T-3")
 	if err != nil {
 		t.Fatalf("MergeBranch returned error: %v", err)
 	}
@@ -89,12 +110,12 @@ func TestMergeBranchRuleFailsDeniesWithoutDecider(t *testing.T) {
 func TestMergeBranchAllowMergesOnce(t *testing.T) {
 	ledger := newFakeLedger()
 	decider := &fakeDecider{ev: &gate.Evidence{TaskCompleted: 1, InScope: 1}}
-	tool := newTestMergeTool(ledger, func(t *forge.Task, ev *gate.Evidence) gate.Decision {
+	mt := newTestMergeTool(ledger, func(t *forge.Task, ev *gate.Evidence) gate.Decision {
 		return gate.Decision{Outcome: gate.Allow}
 	})
-	tool.Decider = decider
+	mt.Decider = decider
 
-	res, err := tool.MergeBranch(context.Background(), "T-1")
+	res, err := mt.MergeBranch(context.Background(), "T-1")
 	if err != nil {
 		t.Fatalf("MergeBranch returned error: %v", err)
 	}
@@ -112,32 +133,120 @@ func TestMergeBranchAllowMergesOnce(t *testing.T) {
 	}
 }
 
+// TestMergeBranchCtxConfirmRequestsConfirmation: a confirm decision asks
+// the ADK for a human-in-the-loop confirmation carrying the codes and the
+// measures, returns tool.ErrConfirmationRequired and never integrates.
+func TestMergeBranchCtxConfirmRequestsConfirmation(t *testing.T) {
+	ledger := newFakeLedger()
+	decider := &fakeDecider{ev: &gate.Evidence{TaskCompleted: 0.5, InScope: 0.5}}
+	mt := newTestMergeTool(ledger, func(t *forge.Task, ev *gate.Evidence) gate.Decision {
+		return gate.Decision{Outcome: gate.Confirm, Codes: []string{"low_confidence"}}
+	})
+	mt.Decider = decider
+	hitl := &fakeHitl{}
+
+	res, err := MergeBranchCtx(context.Background(), hitl, mt, "T-2")
+	if !errors.Is(err, tool.ErrConfirmationRequired) {
+		t.Fatalf("err = %v, want tool.ErrConfirmationRequired", err)
+	}
+	if res.Status != StatusConfirm {
+		t.Errorf("status = %q, want %q", res.Status, StatusConfirm)
+	}
+	if hitl.requested != 1 {
+		t.Fatalf("RequestConfirmation called %d times, want 1", hitl.requested)
+	}
+	payload, ok := hitl.payload.(ConfirmationPayload)
+	if !ok {
+		t.Fatalf("payload type = %T, want ConfirmationPayload", hitl.payload)
+	}
+	if payload.TaskID != "T-2" || len(payload.Codes) != 1 || payload.Codes[0] != "low_confidence" {
+		t.Errorf("payload = %+v, want task T-2 with code low_confidence", payload)
+	}
+	if payload.Measure == nil {
+		t.Error("payload carries no measure, want the decider's measurements")
+	}
+	if ledger.recorded != 0 {
+		t.Errorf("ledger recorded %d times, want 0: a confirmation never integrates before approval", ledger.recorded)
+	}
+}
+
+// TestMergeBranchCtxApprovedConfirmationMergesWithoutMeasuring: an
+// approved confirmation records the merge without calling the decider
+// again (spec 03 step 3).
+func TestMergeBranchCtxApprovedConfirmationMergesWithoutMeasuring(t *testing.T) {
+	ledger := newFakeLedger()
+	decider := &fakeDecider{ev: &gate.Evidence{TaskCompleted: 1}}
+	mt := newTestMergeTool(ledger, func(t *forge.Task, ev *gate.Evidence) gate.Decision {
+		return gate.Decision{Outcome: gate.Confirm, Codes: []string{"low_confidence"}}
+	})
+	mt.Decider = decider
+	hitl := &fakeHitl{confirmation: &toolconfirmation.ToolConfirmation{Confirmed: true}}
+
+	res, err := MergeBranchCtx(context.Background(), hitl, mt, "T-2")
+	if err != nil {
+		t.Fatalf("MergeBranchCtx returned error: %v", err)
+	}
+	if res.Status != StatusMerged {
+		t.Errorf("status = %q, want %q", res.Status, StatusMerged)
+	}
+	if ledger.recorded != 1 {
+		t.Errorf("ledger recorded %d times, want exactly 1", ledger.recorded)
+	}
+	if decider.measures != 0 {
+		t.Errorf("decider measured %d times, want 0: an approved confirmation must not measure again", decider.measures)
+	}
+	if hitl.requested != 0 {
+		t.Errorf("RequestConfirmation called %d times, want 0", hitl.requested)
+	}
+}
+
+// TestMergeBranchCtxRejectedConfirmationNeverMerges: a rejected
+// confirmation never integrates.
+func TestMergeBranchCtxRejectedConfirmationNeverMerges(t *testing.T) {
+	ledger := newFakeLedger()
+	mt := newTestMergeTool(ledger, func(t *forge.Task, ev *gate.Evidence) gate.Decision {
+		return gate.Decision{Outcome: gate.Allow}
+	})
+	hitl := &fakeHitl{confirmation: &toolconfirmation.ToolConfirmation{Confirmed: false}}
+
+	res, err := MergeBranchCtx(context.Background(), hitl, mt, "T-2")
+	if err != nil {
+		t.Fatalf("MergeBranchCtx returned error: %v", err)
+	}
+	if res.Status != StatusDenied {
+		t.Errorf("status = %q, want %q", res.Status, StatusDenied)
+	}
+	if ledger.recorded != 0 {
+		t.Errorf("ledger recorded %d times, want 0: a rejection never integrates", ledger.recorded)
+	}
+}
+
 // TestMergeBranchDuplicateReturnsMergedWithoutDuplicating: calling merge
 // again on an already integrated task returns merged again, without a new
 // ledger write, without rules and without the decider.
 func TestMergeBranchDuplicateReturnsMergedWithoutDuplicating(t *testing.T) {
 	ledger := newFakeLedger()
 	decider := &fakeDecider{ev: &gate.Evidence{TaskCompleted: 1}}
-	tool := newTestMergeTool(ledger, func(t *forge.Task, ev *gate.Evidence) gate.Decision {
+	mt := newTestMergeTool(ledger, func(t *forge.Task, ev *gate.Evidence) gate.Decision {
 		return gate.Decision{Outcome: gate.Allow}
 	})
-	tool.Decider = decider
+	mt.Decider = decider
 	ruleCalls := 0
-	baseCheckRules := tool.CheckRules
-	tool.CheckRules = func(t *forge.Task) []string {
+	baseCheckRules := mt.CheckRules
+	mt.CheckRules = func(t *forge.Task) []string {
 		ruleCalls++
 		return baseCheckRules(t)
 	}
 
 	// First merge: allowed and recorded once.
-	if res, err := tool.MergeBranch(context.Background(), "T-1"); err != nil || res.Status != StatusMerged {
+	if res, err := mt.MergeBranch(context.Background(), "T-1"); err != nil || res.Status != StatusMerged {
 		t.Fatalf("first MergeBranch = (%+v, %v), want merged", res, err)
 	}
 	firstRecorded := ledger.recorded
 
 	// Second call with the task already integrated: merged again, but no
 	// new write, no rules and no decider call.
-	res, err := tool.MergeBranch(context.Background(), "T-1")
+	res, err := mt.MergeBranch(context.Background(), "T-1")
 	if err != nil {
 		t.Fatalf("second MergeBranch returned error: %v", err)
 	}
