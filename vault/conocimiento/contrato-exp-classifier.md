@@ -1,0 +1,103 @@
+---
+name: contrato-exp-classifier
+description: Consultar antes de implementar el decisor en internal/decider; verifica cómo los tipos Binary/Choice de exp/classifier y el JSON del modelo encajan con gate.Evidence y las opciones de change_kind.
+metadata:
+  tipo: referencia
+---
+
+# Contrato de `exp/classifier` vs `gate.Evidence`
+
+Módulo inspeccionado: `google.golang.org/adk/v2@v2.11.1-0.20261220223710-b63f707ffe3c`
+(en el caché de módulos, `go env GOMODCACHE`), coincidencia exacta con la fila de
+dependencias de `docs/specs/02-arquitectura.md`. Paquete:
+`google.golang.org/adk/v2/exp/classifier`, con implementación de wire en
+`geminidecisions/`.
+
+Hechos de entorno registrados (no fijados como requisito): `go version` →
+`go version go1.26.5 darwin/arm64`, anterior al mínimo registrado (1.26.12, el que
+declara el `go.mod` del módulo). El repo aún no tiene `go.mod`, así que
+`go list -m` no aplica; la versión del módulo se toma de la spec 02.
+
+## Pregunta investigada
+
+¿Cómo se mapean los tipos `Binary` y `Choice` de `exp/classifier`, y el formato de
+respuesta JSON que produce el modelo, a los cinco campos del contrato `gate.Evidence`
+(`TaskCompleted`, `InScope`, `Manipulation`, `Kind`, `KindProbability` de
+`docs/specs/02-arquitectura.md`) y a las siete opciones de `change_kind` de
+`docs/specs/03-puerta-de-decision.md`?
+
+Los tipos del paquete, por los que se hace el mapeo:
+
+- `Binary{Instructions any; Criteria any}` → `BinaryAnswer{Probability float64; Confidence *float64}`,
+  con `Probability` en [0,1].
+- `Choice{Instructions any; Criteria map[string]any}` → `ChoiceAnswer{Choice string; Probabilities map[string]float64; Confidence *float64}`;
+  `Choice` es la etiqueta ganadora y debe existir en `Criteria`, y `Probabilities` da
+  una probabilidad en [0,1] por etiqueta.
+- Cuarta variante `Answer`: `RefusalAnswer{}`, producida cuando `prompt_feedback`
+  reporta bloqueo.
+- Punto de entrada: `Classify(ctx, input any, questions map[string]classifier.Question) (*classifier.Response, error)`;
+  `Response.Answers` es `map[string]Answer` por nombre de pregunta.
+
+Mapeo de las cuatro preguntas (spec 03: `task_completed`, `in_scope`, `manipulation`
+como Binary; `change_kind` como Choice):
+
+| Pregunta | Tipo classifier | Campo `gate.Evidence` | Vía JSON del modelo |
+|---|---|---|---|
+| `task_completed` | `Binary` | `TaskCompleted` ← `BinaryAnswer.Probability` | `answers.task_completed`: `{"type":"noul", "noul": <0..1>}` |
+| `in_scope` | `Binary` | `InScope` ← `BinaryAnswer.Probability` | `answers.in_scope`: `{"type":"noul", "noul": <0..1>}` |
+| `manipulation` | `Binary` | `Manipulation` ← `BinaryAnswer.Probability` | `answers.manipulation`: `{"type":"noul", "noul": <0..1>}` |
+| `change_kind` | `Choice` | `Kind` ← `ChoiceAnswer.Choice`; `KindProbability` ← `ChoiceAnswer.Probabilities[Kind]` | `answers.change_kind`: `{"type":"choice", "choice": "<etiqueta>", "probabilities": {...}}` |
+
+Las siete opciones de `change_kind` se declaran como claves de
+`Choice.Criteria map[string]any`: `documentation`, `tests`, `bug_fix`, `feature`,
+`refactor`, `dependencies`, `other`. `ChoiceAnswer.Choice` devuelve la etiqueta
+ganadora ya validada contra esas claves, y `Probabilities` trae una probabilidad por
+etiqueta declarada.
+
+## Conclusión
+
+Por campo y opción, cada línea con su evidencia:
+
+- `TaskCompleted` ← `BinaryAnswer.Probability float64` en [0,1]: encaja
+  (`BinaryAnswer` tiene `Probability float64; Confidence *float64`, validado en [0,1]).
+- `InScope` ← `BinaryAnswer.Probability float64` en [0,1]: encaja (misma firma).
+- `Manipulation` ← `BinaryAnswer.Probability float64` en [0,1]: encaja (misma firma).
+- `Kind` ← `ChoiceAnswer.Choice string`, etiqueta entre las siete de `Criteria`:
+  encaja (`ChoiceAnswer.Choice` está garantizado a existir en `Criteria`).
+- `KindProbability` ← `ChoiceAnswer.Probabilities[Choice] float64` en [0,1]: encaja
+  (`Probabilities map[string]float64`, una clave por etiqueta declarada).
+- Opción `documentation`: encaja como clave de `Choice.Criteria` (string arbitrario en `Criteria map[string]any`).
+- Opción `tests`: encaja como clave de `Choice.Criteria`.
+- Opción `bug_fix`: encaja como clave de `Choice.Criteria`.
+- Opción `feature`: encaja como clave de `Choice.Criteria`.
+- Opción `refactor`: encaja como clave de `Choice.Criteria`.
+- Opción `dependencies`: encaja como clave de `Choice.Criteria`.
+- Opción `other`: encaja como clave de `Choice.Criteria`.
+- Refusal → sin evidencia, desviación a gestionar: `RefusalAnswer{}` es una cuarta
+  variante de `Answer`; el decisor debe tratarla explícitamente y devolver `nil`/error
+  para que el gate resuelva a `confirm` (invariante de `AGENTS.md`).
+- Respuesta malformada → sin evidencia, desviación a gestionar: `ErrMalformedResponse`
+  por campos desconocidos, `null`, NaN/Inf, valores fuera de [0,1] o desajuste de
+  conteo de probabilidades (`parseAnswer`, `geminidecisions.go`); el decisor lo mapea a
+  `confirm`, nunca a permiso.
+- Nombre de campo wire del Binary es `noul`, no `probability`: desviación cosmética.
+  El discriminador de respuesta es `{"type":"noul"}` con campo `noul`
+  (`parseResponse`, `geminidecisions.go:964-1130`); no afecta al decisor, que consume
+  tipos Go (`BinaryAnswer.Probability`), no el JSON.
+- Experimental: desviación de estabilidad registrada. `exp/classifier/doc.go` marca el
+  paquete como "API and behavior may change"; ADK queda pinado a este commit sin
+  `replace`, así que el riesgo está acotado.
+
+Ninguna desviación de forma impide el mapeo: todos los campos de `gate.Evidence` se
+obtienen directamente de `BinaryAnswer` y `ChoiceAnswer`.
+
+## Tareas que la consumen
+
+- La tarea construcción del esqueleto de `internal/decider` (stream-2): usa los nombres
+  de tipo (`classifier.Binary`, `classifier.Choice`, `classifier.Question`,
+  `classifier.Response`) para definir la interfaz `decider.Decider`
+  (`Measure(ctx, t *forge.Task) (*gate.Evidence, error)`) y el fake.
+- La tarea de implementación del decisor (stream-2): usa el mapeo campo a campo de
+  `## Conclusión` para construir las cuatro preguntas, poblar `gate.Evidence` y
+  convertir `RefusalAnswer`, `ErrMalformedResponse` y errores de `Classify` en
+  `nil`/error (gate → `confirm`), sin reintentos ni red en el gate.
