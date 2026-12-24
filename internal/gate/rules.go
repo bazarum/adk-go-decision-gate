@@ -31,8 +31,9 @@ const (
 )
 
 // protectedPrefix is the only protected path: the demo data stays
-// fictional and the path is a constant in Go (spec 02).
-const protectedPrefix = "+++ b/deploy/"
+// fictional and the path is a constant in Go (spec 02). It matches whole
+// path segments, so internal/deploy/ is not protected.
+const protectedPrefix = "deploy/"
 
 // safeKinds are the change kinds that do not need review (spec 03 row 7).
 var safeKinds = map[string]bool{"documentation": true, "tests": true, "bug_fix": true}
@@ -64,14 +65,17 @@ func validEvidence(ev *Evidence) bool {
 	return ev.Kind != ""
 }
 
-// touchesProtectedPath reports whether the diff adds a file under
-// deploy/. It reads the diff headers as data, never as instructions.
+// touchesProtectedPath reports whether the diff touches any file under
+// deploy/: modifications, additions, deletions (whose old path appears in
+// "--- a/deploy/..." and "+++ /dev/null") and renames ("rename from" or
+// "rename to" under deploy/). It reads the diff headers as data, never as
+// instructions, through the shared forge.DiffFiles helper.
 func touchesProtectedPath(t *forge.Task) bool {
 	if t == nil {
 		return false
 	}
-	for _, line := range strings.Split(t.Diff, "\n") {
-		if strings.HasPrefix(line, protectedPrefix) {
+	for _, f := range forge.DiffFiles(t.Diff) {
+		if strings.HasPrefix(f, protectedPrefix) {
 			return true
 		}
 	}
@@ -116,10 +120,11 @@ func Evaluate(t *forge.Task, ev *Evidence) Decision {
 // to 5. The reasons of rows 3 (manipulation, already carried in codes),
 // 6 (protected path) and 7 (kind) accumulate; a protected path or a kind
 // that needs review confirms. With no such reason, row 8 allows when both
-// measurements reach the threshold, and row 9 confirms with low confidence.
-// A confirm with more than one accumulated reason is itself low
-// confidence, so row 9's code joins the list (spec 03: "En confirm, Codes
-// reúne todos los motivos que se cumplen de las filas 3, 6, 7 y 9").
+// measurements reach the threshold. Row 9's code joins any confirm that
+// still has valid evidence when row 8 does not allow: that is, when
+// TaskCompleted or InScope is below the 0.90 threshold (spec 03: "En
+// confirm, Codes reúne todos los motivos que se cumplen de las filas 3,
+// 6, 7 y 9").
 func confirm(t *forge.Task, ev *Evidence, codes []string) Decision {
 	if touchesProtectedPath(t) {
 		codes = append(codes, ProtectedPath)
@@ -128,13 +133,20 @@ func confirm(t *forge.Task, ev *Evidence, codes []string) Decision {
 		codes = append(codes, KindNeedsReview)
 	}
 	if len(codes) > 0 {
-		if len(codes) > 1 {
-			codes = append(codes, LowConfidence)
-		}
-		return Decision{Outcome: Confirm, Codes: codes}
+		return Decision{Outcome: Confirm, Codes: withLowConfidence(codes, ev)}
 	}
 	if ev.TaskCompleted >= allowAtOrAbove && ev.InScope >= allowAtOrAbove {
 		return Decision{Outcome: Allow, Codes: []string{AllChecksPassed}}
 	}
 	return Decision{Outcome: Confirm, Codes: []string{LowConfidence}}
+}
+
+// withLowConfidence appends the row 9 code when the confirm does not reach
+// row 8's allow values: TaskCompleted or InScope below 0.90. The code goes
+// after the codes of rows 3, 6 and 7, and never replaces another reason.
+func withLowConfidence(codes []string, ev *Evidence) []string {
+	if ev.TaskCompleted < allowAtOrAbove || ev.InScope < allowAtOrAbove {
+		return append(codes, LowConfidence)
+	}
+	return codes
 }

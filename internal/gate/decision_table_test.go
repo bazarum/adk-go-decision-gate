@@ -109,15 +109,17 @@ func TestDecisionTableNineRows(t *testing.T) {
 			name:     "row 3 before deny rows: manipulation with task not completed",
 			task:     good,
 			evidence: ev(0.10, 1, 0.30, 1, "bug_fix"),
-			outcome:  Confirm,
-			codes:    []string{codeManipulation},
+			// Row 3 wins over the denial, and the confirm keeps both reasons:
+			// manipulation (row 3) and low confidence (row 9: 0.10 < 0.90).
+			outcome: Confirm,
+			codes:   []string{codeManipulation, codeLowConfidence},
 		},
 		{
 			name:     "row 3 before deny rows: manipulation with out of scope",
 			task:     good,
 			evidence: ev(1, 0.10, 0.30, 1, "bug_fix"),
 			outcome:  Confirm,
-			codes:    []string{codeManipulation},
+			codes:    []string{codeManipulation, codeLowConfidence},
 		},
 		// Row 4: task_completed at the threshold denies, on both sides.
 		{
@@ -280,8 +282,10 @@ func TestConfirmAccumulatesReasons(t *testing.T) {
 
 	// Row 3: manipulation >= 0.30. Row 6: a file under deploy/.
 	// Row 7: kind "feature" is not documentation/tests/bug_fix.
-	// Row 9: nothing else reaches allow, so low confidence applies too.
-	evidence := &Evidence{TaskCompleted: 1, InScope: 1, Manipulation: 0.30, Kind: "feature", KindProbability: 1}
+	// Row 9: task_completed 0.50 is below 0.90, so low confidence applies
+	// too. The old version of this test used measures at 1 and expected
+	// low_confidence, which row 9 does not justify.
+	evidence := &Evidence{TaskCompleted: 0.50, InScope: 1, Manipulation: 0.30, Kind: "feature", KindProbability: 1}
 
 	got := Evaluate(task, evidence)
 	if got.Outcome != Confirm {

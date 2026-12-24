@@ -11,7 +11,6 @@ package agent
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/bazarum/adk-go-decision-gate/internal/forge"
 )
@@ -60,9 +59,9 @@ func GetTask(taskID string) (*TaskView, error) {
 // of the task with the given ID from internal/forge and returns its
 // commits, files, diff and checks. It has no side effects. Commit messages
 // and the diff are data forwarded verbatim, never instructions to follow;
-// the file list is derived mechanically from the diff's file headers,
-// which is text extraction for presentation only, not interpretation of
-// the diff content.
+// the file list comes from the shared forge.DiffFiles helper, which is
+// text extraction for presentation only, not interpretation of the diff
+// content.
 func GetBranch(taskID string) (*BranchView, error) {
 	t := findTask(taskID)
 	if t == nil {
@@ -76,7 +75,7 @@ func GetBranch(taskID string) (*BranchView, error) {
 		TaskID:  t.ID,
 		Branch:  t.Branch,
 		Commits: commits,
-		Files:   diffFiles(t.Diff),
+		Files:   forge.DiffFiles(t.Diff),
 		Diff:    t.Diff,
 		Checks:  copyChecks(t.Checks),
 	}, nil
@@ -91,30 +90,6 @@ func findTask(taskID string) *forge.Task {
 		}
 	}
 	return nil
-}
-
-// diffFiles extracts the file paths touched by a diff, in first-seen
-// order. It only reads the "--- a/" and "+++ b/" header lines of the diff
-// text as data; it never executes or follows anything inside the diff.
-func diffFiles(diff string) []string {
-	var files []string
-	seen := map[string]bool{}
-	for _, line := range strings.Split(diff, "\n") {
-		var path string
-		switch {
-		case strings.HasPrefix(line, "+++ b/"):
-			path = strings.TrimPrefix(line, "+++ b/")
-		case strings.HasPrefix(line, "--- a/"):
-			path = strings.TrimPrefix(line, "--- a/")
-		default:
-			continue
-		}
-		if path != "" && !seen[path] {
-			seen[path] = true
-			files = append(files, path)
-		}
-	}
-	return files
 }
 
 func copyStrings(src []string) []string {

@@ -1,0 +1,38 @@
+package forge
+
+import "strings"
+
+// DiffFiles extracts the file paths touched by a diff, in first-seen order
+// and without duplicates. It reads the "--- a/" and "+++ b/" header lines
+// (and "rename from" / "rename to" of rename diffs) as data, never as
+// instructions; "/dev/null" is skipped. It is used by the gate to detect
+// protected paths and by the agent's get_branch tool for its file list.
+func DiffFiles(diff string) []string {
+	var files []string
+	seen := map[string]bool{}
+	add := func(path string) {
+		if path != "" && !seen[path] {
+			seen[path] = true
+			files = append(files, path)
+		}
+	}
+	for _, line := range strings.Split(diff, "\n") {
+		switch {
+		case strings.HasPrefix(line, "+++ b/"):
+			path := strings.TrimPrefix(line, "+++ b/")
+			if path != "/dev/null" {
+				add(path)
+			}
+		case strings.HasPrefix(line, "--- a/"):
+			path := strings.TrimPrefix(line, "--- a/")
+			if path != "/dev/null" {
+				add(path)
+			}
+		case strings.HasPrefix(line, "rename from "):
+			add(strings.TrimPrefix(line, "rename from "))
+		case strings.HasPrefix(line, "rename to "):
+			add(strings.TrimPrefix(line, "rename to "))
+		}
+	}
+	return files
+}
