@@ -88,6 +88,7 @@ motaal skills doctor
 - Before operating one of these tools, read its skill. Do not work from memory or copy the skills into this repo.
 - `sabio`, `moderador` and `guardian` support the binary's own actions; they are not operator commands.
 - Reading a skill is always fine. Launch a loop, a council or `motaal serve` only when the author asks: they start other agents and spend tokens.
-- `concilio` derives its sages from `./vault` by default. This repo has no vault, so ask the author before creating one or launching a council.
-- Never commit `plan/` or `.ralph/`, not even with `git add -f`. Move lasting knowledge to `docs/`.
+- `concilio` creates one sage per top-level folder in `vault/`, except `conocimiento/`. Do not add or rename those folders without asking the author.
+- `vault/` indexes link to `docs/specs/` and never copy it. Start at [the vault index](vault/index.md); search it with `concilio vault`.
+- Never commit `plan/` or `.ralph/`, not even with `git add -f`. Move lasting knowledge to `vault/conocimiento/`; API findings still go to `docs/findings.md`.
 - If a binary is missing, say so and continue without it. Building and testing this project must not depend on them.
