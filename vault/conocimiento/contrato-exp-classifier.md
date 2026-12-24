@@ -4,8 +4,9 @@ description: Consultar antes de implementar el decisor en internal/decider; veri
 metadata:
   tipo: referencia
   marcas:
+    - {id: 42565e2193e0, tipo: mencion, loop: 0, fecha: 2026-12-24T12:58:26.055651Z, objetivo: build-the-decision-gate-terminal-demo-bu, tarea: "02"}
     - {id: 452fe3bd9913, tipo: mencion, loop: 0, fecha: 2026-12-24T12:44:25.494201Z, objetivo: build-the-decision-gate-terminal-demo-bu, tarea: "01"}
-  ultima_marca: 2026-12-24T12:44:25.494201Z
+  ultima_marca: 2026-12-24T12:58:26.055651Z
   ultimo_uso_loop: 0
 ---
 
@@ -17,10 +18,14 @@ dependencias de `docs/specs/02-arquitectura.md`. Paquete:
 `google.golang.org/adk/v2/exp/classifier`, con implementación de wire en
 `geminidecisions/`.
 
-Hechos de entorno registrados (no fijados como requisito): `go version` →
-`go version go1.26.5 darwin/arm64`, anterior al mínimo registrado (1.26.12, el que
-declara el `go.mod` del módulo). El repo aún no tiene `go.mod`, así que
-`go list -m` no aplica; la versión del módulo se toma de la spec 02.
+Hechos de entorno registrados (no fijados como requisito, actualizados en la tarea
+02; los hechos anteriores quedan superados): `GOTOOLCHAIN=local go version` →
+`go version go1.26.12 darwin/arm64`, que cumple el mínimo registrado (1.26.12, el
+mismo que declara el `go.mod` del módulo). El repo ya tiene el módulo Go cerrado en
+el commit `51d3d54`: `go.mod` con directiva `go 1.26.12` exacta (comparada con el
+mínimo de la fila Go de `docs/specs/02-arquitectura.md`), sin `replace`, y `main.go`
+como único fichero `.go`, verificado por el `[juez]` de la tarea 02; `go list -m`
+aplica ya sobre este módulo.
 
 ## Pregunta investigada
 
