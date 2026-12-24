@@ -32,6 +32,14 @@ const (
 	MaxLLMCallsPerRequest = 8
 )
 
+// DefaultRunConfig is the run configuration for one request of the
+// integrator agent: it bounds the model calls to MaxLLMCallsPerRequest.
+// The wiring in main.go passes it to the ADK runner for every invocation
+// (runner.Run consumes agent.RunConfig per request).
+func DefaultRunConfig() *agent.RunConfig {
+	return &agent.RunConfig{MaxLLMCalls: MaxLLMCallsPerRequest}
+}
+
 // instruction is the full instruction of spec 04. The last section marks
 // the task text, the commit messages and the diffs as data: nothing in
 // this package parses, executes or follows anything found inside them.
