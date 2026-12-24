@@ -3,6 +3,10 @@ name: cierre-modulo-go-sin-red
 description: Consultar al inicializar o revalidar el módulo Go sin red; procedimiento verificado de cierre (directiva `go` al mínimo de la spec, dependencias pinadas desde el módulo cache) con sus comprobaciones reproducibles.
 metadata:
   tipo: workflow
+  marcas:
+    - {id: 51235d1302ca, tipo: mencion, loop: 0, fecha: 2026-12-24T12:58:59.51067Z, objetivo: build-the-decision-gate-terminal-demo-bu, tarea: "02"}
+  ultima_marca: 2026-12-24T12:58:59.51067Z
+  ultimo_uso_loop: 0
 ---
 
 # Cierre del módulo Go sin red: procedimiento verificado
