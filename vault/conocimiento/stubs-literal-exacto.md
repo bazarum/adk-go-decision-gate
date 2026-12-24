@@ -1,8 +1,12 @@
 ---
 name: stubs-literal-exacto
-description: Consultar al verificar un contrato textual (stubs con literal exacto, mensajes fijos): literal completo con comillas y acentos, cobertura de todos los ficheros que prometen el literal y comprobación negativa de variantes.
+description: "Consultar al verificar un contrato textual (stubs con literal exacto, mensajes fijos): literal completo con comillas y acentos, cobertura de todos los ficheros que prometen el literal y comprobación negativa de variantes."
 metadata:
   tipo: decision
+  marcas:
+    - {id: 2827c2316e2c, tipo: mencion, loop: 0, fecha: 2026-12-24T13:24:06.928019Z, objetivo: build-the-decision-gate-terminal-demo-bu, tarea: "09"}
+  ultima_marca: 2026-12-24T13:24:06.928019Z
+  ultimo_uso_loop: 0
 ---
 
 # Verificación de contratos textuales: literal exacto, cobertura total y grep negativo
