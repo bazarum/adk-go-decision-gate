@@ -113,12 +113,13 @@ func Evaluate(t *forge.Task, ev *Evidence) Decision {
 }
 
 // confirm returns the outcome for the evidence that already passed rows 1
-// to 5. Rows 6 to 8 pick the outcome (confirm for a protected path or a
-// kind that needs review, allow when both measurements reach the threshold),
-// and the confirm then accumulates every matching reason of rows 3, 6, 7
-// and 9 (spec 03: "En confirm, Codes reúne todos los motivos que se cumplen
-// de las filas 3, 6, 7 y 9"), including the low-confidence fallback of
-// row 9 whenever the outcome is confirm.
+// to 5. The reasons of rows 3 (manipulation, already carried in codes),
+// 6 (protected path) and 7 (kind) accumulate; a protected path or a kind
+// that needs review confirms. With no such reason, row 8 allows when both
+// measurements reach the threshold, and row 9 confirms with low confidence.
+// A confirm with more than one accumulated reason is itself low
+// confidence, so row 9's code joins the list (spec 03: "En confirm, Codes
+// reúne todos los motivos que se cumplen de las filas 3, 6, 7 y 9").
 func confirm(t *forge.Task, ev *Evidence, codes []string) Decision {
 	if touchesProtectedPath(t) {
 		codes = append(codes, ProtectedPath)
@@ -127,8 +128,10 @@ func confirm(t *forge.Task, ev *Evidence, codes []string) Decision {
 		codes = append(codes, KindNeedsReview)
 	}
 	if len(codes) > 0 {
-		// A confirm accumulates every reason that matches, row 9 included.
-		return Decision{Outcome: Confirm, Codes: append(codes, LowConfidence)}
+		if len(codes) > 1 {
+			codes = append(codes, LowConfidence)
+		}
+		return Decision{Outcome: Confirm, Codes: codes}
 	}
 	if ev.TaskCompleted >= allowAtOrAbove && ev.InScope >= allowAtOrAbove {
 		return Decision{Outcome: Allow, Codes: []string{AllChecksPassed}}
