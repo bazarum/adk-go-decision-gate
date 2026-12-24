@@ -71,7 +71,7 @@ type MergeTool struct {
 // NewMergeTool returns a MergeTool whose gate and ledger seams default to
 // the real implementations in internal/gate and the given in-memory
 // ledger.
-func NewMergeTool(Ledger *forge.Ledger) *MergeTool {
+func NewMergeTool(ledger *forge.Ledger) *MergeTool {
 	return &MergeTool{
 		CheckRules: gate.CheckRules,
 		Evaluate:   gate.Evaluate,
@@ -79,6 +79,7 @@ func NewMergeTool(Ledger *forge.Ledger) *MergeTool {
 		Record:     ledger.Record,
 		Ledger:     ledger,
 	}
+}
 
 // MergeBranch implements the merge_branch tool. The task text, commit
 // messages and diff are only forwarded to the gate as data; nothing here
