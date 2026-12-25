@@ -28,7 +28,7 @@ Los números son ilustrativos. Además se imprime la respuesta final del agente.
 
 ## Alcance
 
-Dentro: un agente, tres herramientas, la puerta, cuatro tareas ficticias y tres reales en memoria, tests sin red y README.
+Dentro: un agente, tres herramientas, la puerta, cuatro tareas ficticias y tres reales en memoria, tests sin red, README y páginas estáticas que explican la demo en `docs/`.
 
 Fuera: despliegue, servidor o API, base de datos, sesiones persistentes, Git real, GitHub, dataset, calibración, métricas, varios agentes, MCP, interfaz web y ficheros de configuración.
 
