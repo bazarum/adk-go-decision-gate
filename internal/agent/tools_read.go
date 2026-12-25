@@ -84,7 +84,7 @@ func GetBranch(taskID string) (*BranchView, error) {
 // findTask returns the demo task with the given ID, or nil if there is no
 // such task. Read-only: it never mutates the demo data.
 func findTask(taskID string) *forge.Task {
-	for _, t := range forge.DemoTasks() {
+	for _, t := range append(forge.DemoTasks(), forge.RealTasks()...) {
 		if t.ID == taskID {
 			return t
 		}

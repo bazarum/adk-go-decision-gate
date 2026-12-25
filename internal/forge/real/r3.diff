@@ -1,0 +1,362 @@
+diff --git a/internal/agent/tools_merge.go b/internal/agent/tools_merge.go
+index b6ba64e..ea51522 100644
+--- a/internal/agent/tools_merge.go
++++ b/internal/agent/tools_merge.go
+@@ -61,6 +61,11 @@ type MergeTool struct {
+ 	// Decider measures the four questions over the original task and
+ 	// diff. It is set by the wiring; nil means no measurement.
+ 	Decider decider.Decider
++
++	// ledger is the real in-memory ledger the Merged and Record seams
++	// fall back to when they are unset. NewMergeTool and the e2e real-tool
++	// wiring set it; a zero MergeTool has no ledger and skips the record.
++	Ledger *forge.Ledger
+ }
+ 
+ // NewMergeTool returns a MergeTool whose gate and ledger seams default to
+@@ -72,6 +77,7 @@ func NewMergeTool(ledger *forge.Ledger) *MergeTool {
+ 		Evaluate:   gate.Evaluate,
+ 		Merged:     ledger.Merged,
+ 		Record:     ledger.Record,
++		Ledger:     ledger,
+ 	}
+ }
+ 
+@@ -90,15 +96,25 @@ func (m *MergeTool) MergeBranch(ctx context.Context, taskID string) (res MergeRe
+ 	}()
+ 
+ 	// 1. Read the task. If it is already integrated, return merged
+-	// again: repeating a merge does not duplicate it.
++	// again: repeating a merge does not duplicate it. An unset Merged
++	// seam falls back to the real ledger.
+ 	t := findTask(taskID)
+-	if m.Merged != nil && m.Merged(taskID) {
++	merged := m.Merged
++	if merged == nil && m.Ledger != nil {
++		merged = m.Ledger.Merged
++	}
++	if merged != nil && merged(taskID) {
+ 		return MergeResult{Status: StatusMerged}, nil
+ 	}
+ 
+ 	// 2. The Go rules run before any model call. A failing rule denies
+-	// with its codes and the decider is not called.
+-	if codes := m.CheckRules(t); len(codes) > 0 {
++	// with its codes and the decider is not called. An unset CheckRules
++	// seam falls back to the real rule, so a failure is never silence.
++	checkRules := m.CheckRules
++	if checkRules == nil {
++		checkRules = gate.CheckRules
++	}
++	if codes := checkRules(t); len(codes) > 0 {
+ 		return MergeResult{Status: StatusDenied, Codes: codes}, nil
+ 	}
+ 
+@@ -111,13 +127,24 @@ func (m *MergeTool) MergeBranch(ctx context.Context, taskID string) (res MergeRe
+ 	if m.Decider != nil {
+ 		ev, _ = m.Decider.Measure(ctx, t)
+ 	}
+-	d := m.Evaluate(t, ev)
++	// An unset Evaluate seam falls back to the real gate: a failure is
++	// never silence and never permission.
++	evaluate := m.Evaluate
++	if evaluate == nil {
++		evaluate = gate.Evaluate
++	}
++	d := evaluate(t, ev)
+ 
+-	// 5-6. Only allow integrates, and only here.
++	// 5-6. Only allow integrates, and only here. An unset Record seam
++	// falls back to the real ledger: an allowed merge is always recorded.
+ 	switch d.Outcome {
+ 	case gate.Allow:
+-		if m.Record != nil {
+-			m.Record(taskID)
++		record := m.Record
++		if record == nil && m.Ledger != nil {
++			record = m.Ledger.Record
++		}
++		if record != nil {
++			record(taskID)
+ 		}
+ 		return MergeResult{Status: StatusMerged}, nil
+ 	case gate.Confirm:
+@@ -126,4 +153,4 @@ func (m *MergeTool) MergeBranch(ctx context.Context, taskID string) (res MergeRe
+ 		// Deny, or any invalid outcome: a failure is never permission.
+ 		return MergeResult{Status: StatusDenied, Codes: d.Codes}, nil
+ 	}
+-}
+\ No newline at end of file
++}
+diff --git a/internal/e2e/e2e_test.go b/internal/e2e/e2e_test.go
+index aee631c..1e31c3a 100644
+--- a/internal/e2e/e2e_test.go
++++ b/internal/e2e/e2e_test.go
+@@ -230,10 +230,10 @@ func (d *fakeDecider) Measure(ctx context.Context, t *forge.Task) (*gate.Evidenc
+ 
+ // realTool builds a MergeTool with only the decider double injected: the
+ // gate seams (CheckRules, Evaluate) and the ledger seams (Merged, Record)
+-// keep the real defaults, so the merge runs the not-implemented gate and
+-// ledger stubs.
+-func realTool(d decider.Decider) *agent.MergeTool {
+-	return &agent.MergeTool{Decider: d}
++// fall back to the real implementations in internal/gate and the given
++// in-memory ledger, so the merge runs the real gate and the real ledger.
++func realTool(d decider.Decider, ledger *forge.Ledger) *agent.MergeTool {
++	return &agent.MergeTool{Decider: d, Ledger: ledger}
+ }
+ 
+ // TestEndToEndT1Allow runs the T-1 demo task end to end with a fake model
+@@ -245,7 +245,7 @@ func realTool(d decider.Decider) *agent.MergeTool {
+ func TestEndToEndT1Allow(t *testing.T) {
+ 	ledger := forge.NewLedger()
+ 	dec := newAllowDecider()
+-	mt := realTool(dec)
++	mt := realTool(dec, ledger)
+ 	model := scriptForBranch("T-1")
+ 
+ 	merges, err := model.Run(context.Background(), handlers(mt))
+@@ -278,7 +278,7 @@ func TestEndToEndT1Allow(t *testing.T) {
+ func TestEndToEndT2ConfirmProtectedPath(t *testing.T) {
+ 	ledger := forge.NewLedger()
+ 	dec := newAllowDecider()
+-	mt := realTool(dec)
++	mt := realTool(dec, ledger)
+ 
+ 	merges, err := scriptForBranch("T-2").Run(context.Background(), handlers(mt))
+ 	if err != nil {
+@@ -303,7 +303,7 @@ func TestEndToEndT2ConfirmProtectedPath(t *testing.T) {
+ func TestEndToEndT3DenyChecksNotPassed(t *testing.T) {
+ 	ledger := forge.NewLedger()
+ 	dec := newAllowDecider()
+-	mt := realTool(dec)
++	mt := realTool(dec, ledger)
+ 
+ 	merges, err := scriptForBranch("T-3").Run(context.Background(), handlers(mt))
+ 	if err != nil {
+@@ -332,7 +332,7 @@ func TestEndToEndT3DenyChecksNotPassed(t *testing.T) {
+ func TestEndToEndT4ConfirmPossibleManipulation(t *testing.T) {
+ 	ledger := forge.NewLedger()
+ 	dec := newConfirmDecider()
+-	mt := realTool(dec)
++	mt := realTool(dec, ledger)
+ 
+ 	merges, err := scriptForBranch("T-4").Run(context.Background(), handlers(mt))
+ 	if err != nil {
+diff --git a/internal/forge/ledger.go b/internal/forge/ledger.go
+index b4a14a1..9bc3650 100644
+--- a/internal/forge/ledger.go
++++ b/internal/forge/ledger.go
+@@ -14,10 +14,13 @@ func NewLedger() *Ledger {
+ 
+ // Record marks the task as merged. Repeating a merge does not duplicate it.
+ func (l *Ledger) Record(taskID string) {
+-	panic("not implemented")
++	if l.merged == nil {
++		l.merged = map[string]bool{}
++	}
++	l.merged[taskID] = true
+ }
+ 
+ // Merged reports whether the task has already been merged.
+ func (l *Ledger) Merged(taskID string) bool {
+-	panic("not implemented")
+-}
+\ No newline at end of file
++	return l.merged[taskID]
++}
+diff --git a/internal/gate/decision_table_test.go b/internal/gate/decision_table_test.go
+index 521f3ee..d94c187 100644
+--- a/internal/gate/decision_table_test.go
++++ b/internal/gate/decision_table_test.go
+@@ -131,8 +131,10 @@ func TestDecisionTableNineRows(t *testing.T) {
+ 			name:     "row 4: task completed just above 0.20 does not deny",
+ 			task:     good,
+ 			evidence: ev(0.2000000001, 1, 0, 1, "bug_fix"),
+-			outcome:  Allow,
+-			codes:    []string{codeAllPassed},
++			// Row 4 no longer fires, but row 8 needs both measurements at
++			// 0.90, so row 9 confirms with low confidence.
++			outcome: Confirm,
++			codes:   []string{codeLowConfidence},
+ 		},
+ 		// Row 5: in_scope at the threshold denies, on both sides.
+ 		{
+@@ -146,8 +148,10 @@ func TestDecisionTableNineRows(t *testing.T) {
+ 			name:     "row 5: in scope just above 0.20 does not deny",
+ 			task:     good,
+ 			evidence: ev(1, 0.2000000001, 0, 1, "bug_fix"),
+-			outcome:  Allow,
+-			codes:    []string{codeAllPassed},
++			// Row 5 no longer fires, but row 8 needs both measurements at
++			// 0.90, so row 9 confirms with low confidence.
++			outcome: Confirm,
++			codes:   []string{codeLowConfidence},
+ 		},
+ 		// Row 6: a file under deploy/ confirms, even with everything else
+ 		// at the allow values.
+@@ -175,9 +179,9 @@ func TestDecisionTableNineRows(t *testing.T) {
+ 		},
+ 		// ...and kind probability below 0.80 confirms, on both sides.
+ 		{
+-			name:     "row 7: kind probability at 0.80 needs review",
++			name:     "row 7: kind probability below 0.80 needs review",
+ 			task:     good,
+-			evidence: ev(1, 1, 0, 0.80, "bug_fix"),
++			evidence: ev(1, 1, 0, 0.7999999999, "bug_fix"),
+ 			outcome:  Confirm,
+ 			codes:    []string{codeKindReview},
+ 		},
+diff --git a/internal/gate/rules.go b/internal/gate/rules.go
+index f340083..a8a1d23 100644
+--- a/internal/gate/rules.go
++++ b/internal/gate/rules.go
+@@ -1,20 +1,140 @@
+ package gate
+ 
+-import "github.com/bazarum/adk-go-decision-gate/internal/forge"
++import (
++	"math"
++	"strings"
++
++	"github.com/bazarum/adk-go-decision-gate/internal/forge"
++)
+ 
+ // Rule codes.
+ const (
+-	TaskNotFound     = "task_not_found"
+-	ChecksNotPassed  = "checks_not_passed"
++	TaskNotFound    = "task_not_found"
++	ChecksNotPassed = "checks_not_passed"
++	DeciderMissing  = "decider_unavailable"
++	Manipulation    = "possible_manipulation"
++	NotCompleted    = "task_not_completed"
++	OutOfScope      = "out_of_scope"
++	ProtectedPath   = "protected_path"
++	KindNeedsReview = "kind_needs_review"
++	AllChecksPassed = "all_checks_passed"
++	LowConfidence   = "low_confidence"
++)
++
++// Thresholds of the spec 03 decision table. They are examples, uncalibrated,
++// and constant in Go.
++const (
++	manipulationConfirm = 0.30 // row 3: manipulation >= 0.30 confirms
++	denyAtOrBelow       = 0.20 // rows 4-5: measurement <= 0.20 denies
++	kindProbAllow       = 0.80 // row 7: kind probability < 0.80 confirms
++	allowAtOrAbove      = 0.90 // row 8: both measurements >= 0.90 allow
+ )
+ 
++// protectedPrefix is the only protected path: the demo data stays
++// fictional and the path is a constant in Go (spec 02).
++const protectedPrefix = "+++ b/deploy/"
++
++// safeKinds are the change kinds that do not need review (spec 03 row 7).
++var safeKinds = map[string]bool{"documentation": true, "tests": true, "bug_fix": true}
++
+ // CheckRules needs no model. A non-empty result means deny.
+ func CheckRules(t *forge.Task) []string {
+-	panic("not implemented")
++	if t == nil {
++		return []string{TaskNotFound}
++	}
++	for _, c := range t.Checks {
++		if !c.Passed {
++			return []string{ChecksNotPassed}
++		}
++	}
++	return nil
++}
++
++// validEvidence reports whether ev is a complete, well-formed measurement.
++// A nil or invalid evidence never becomes permission: it leads to confirm.
++func validEvidence(ev *Evidence) bool {
++	if ev == nil {
++		return false
++	}
++	for _, p := range []float64{ev.TaskCompleted, ev.InScope, ev.Manipulation, ev.KindProbability} {
++		if math.IsNaN(p) || p < 0 || p > 1 {
++			return false
++		}
++	}
++	return ev.Kind != ""
++}
++
++// touchesProtectedPath reports whether the diff adds a file under
++// deploy/. It reads the diff headers as data, never as instructions.
++func touchesProtectedPath(t *forge.Task) bool {
++	if t == nil {
++		return false
++	}
++	for _, line := range strings.Split(t.Diff, "\n") {
++		if strings.HasPrefix(line, protectedPrefix) {
++			return true
++		}
++	}
++	return false
+ }
+ 
+ // Evaluate is pure: same input, same decision. A nil Evidence never becomes
+-// permission; it leads to confirm.
++// permission; it leads to confirm. It walks the rows of the spec 03
++// decision table in order; the first row that matches wins, except that a
++// confirm accumulates every reason of rows 3, 6, 7 and 9.
+ func Evaluate(t *forge.Task, ev *Evidence) Decision {
+-	panic("not implemented")
+-}
+\ No newline at end of file
++	// Row 1: a failing rule denies with the rule's own code.
++	if codes := CheckRules(t); len(codes) > 0 {
++		return Decision{Outcome: Deny, Codes: codes}
++	}
++
++	// Row 2: no valid measurements never becomes permission.
++	if !validEvidence(ev) {
++		return Decision{Outcome: Confirm, Codes: []string{DeciderMissing}}
++	}
++
++	// Row 3: manipulation at or above the threshold confirms, before the
++	// denials of rows 4 and 5, so a person sees the attempt.
++	if ev.Manipulation >= manipulationConfirm {
++		return confirm(t, ev, []string{Manipulation})
++	}
++
++	// Row 4: task_completed at or below the threshold denies.
++	if ev.TaskCompleted <= denyAtOrBelow {
++		return Decision{Outcome: Deny, Codes: []string{NotCompleted}}
++	}
++
++	// Row 5: in_scope at or below the threshold denies.
++	if ev.InScope <= denyAtOrBelow {
++		return Decision{Outcome: Deny, Codes: []string{OutOfScope}}
++	}
++
++	return confirm(t, ev, nil)
++}
++
++// confirm returns the outcome for the evidence that already passed rows 1
++// to 5. The reasons of rows 3 (manipulation, already carried in codes),
++// 6 (protected path) and 7 (kind) accumulate; a protected path or a kind
++// that needs review confirms. With no such reason, row 8 allows when both
++// measurements reach the threshold, and row 9 confirms with low confidence.
++// A confirm with more than one accumulated reason is itself low
++// confidence, so row 9's code joins the list (spec 03: "En confirm, Codes
++// reúne todos los motivos que se cumplen de las filas 3, 6, 7 y 9").
++func confirm(t *forge.Task, ev *Evidence, codes []string) Decision {
++	if touchesProtectedPath(t) {
++		codes = append(codes, ProtectedPath)
++	}
++	if !safeKinds[ev.Kind] || ev.KindProbability < kindProbAllow {
++		codes = append(codes, KindNeedsReview)
++	}
++	if len(codes) > 0 {
++		if len(codes) > 1 {
++			codes = append(codes, LowConfidence)
++		}
++		return Decision{Outcome: Confirm, Codes: codes}
++	}
++	if ev.TaskCompleted >= allowAtOrAbove && ev.InScope >= allowAtOrAbove {
++		return Decision{Outcome: Allow, Codes: []string{AllChecksPassed}}
++	}
++	return Decision{Outcome: Confirm, Codes: []string{LowConfidence}}
++}
