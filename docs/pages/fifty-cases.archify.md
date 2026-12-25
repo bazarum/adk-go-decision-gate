@@ -120,4 +120,4 @@ Four of the denials come from red tests. In those cases the rule stopped the cha
 | A change with no later correction can still have a defect that nobody has seen. |
 | All the cases come from two projects by the same person, and many are documentation. |
 | None of them contains a manipulation attempt, so this test says nothing about that check. |
-| The original task briefs were not used as criteria. With them, the result could be different. |
+| The original task briefs were not used as criteria here. [A later test](https://bazarum.github.io/adk-go-decision-gate/pages/original-briefs.html) uses them. |

@@ -14,7 +14,7 @@ It is built with [ADK for Go](https://github.com/google/adk-go). Tasks live in m
 
 ## Visual guide
 
-**[bazarum.github.io/adk-go-decision-gate](https://bazarum.github.io/adk-go-decision-gate/)** has three pages: [how the gate works](https://bazarum.github.io/adk-go-decision-gate/pages/how-it-works.html), [the first results](https://bazarum.github.io/adk-go-decision-gate/pages/first-results.html) and [the 50 real changes](https://bazarum.github.io/adk-go-decision-gate/pages/fifty-cases.html). They are published from [`docs/`](docs). Each page has its text source next to it in [`docs/pages/`](docs/pages), built with [Archify](https://github.com/tt-a1i/archify).
+**[bazarum.github.io/adk-go-decision-gate](https://bazarum.github.io/adk-go-decision-gate/)** has four pages: [how the gate works](https://bazarum.github.io/adk-go-decision-gate/pages/how-it-works.html), [the first results](https://bazarum.github.io/adk-go-decision-gate/pages/first-results.html), [the 50 real changes](https://bazarum.github.io/adk-go-decision-gate/pages/fifty-cases.html) and [the test with the original briefs](https://bazarum.github.io/adk-go-decision-gate/pages/original-briefs.html). They are published from [`docs/`](docs). Each page has its text source next to it in [`docs/pages/`](docs/pages), built with [Archify](https://github.com/tt-a1i/archify).
 
 ## Requirements
 
@@ -68,7 +68,7 @@ An allow prints `Gate: ALLOW (all_checks_passed)` with the measures line and `Me
 
 ## Experiments and results
 
-We ran three experiments with the real models on 2026-12-25. The seven demo tasks ended in the expected outcome. A harder test with 50 real changes shows the main weakness: **the gate stops risky changes, but it asks a person almost every time.**
+We ran four experiments with the real models on 2026-12-25. The seven demo tasks ended in the expected outcome. A harder test with 50 real changes shows the main weakness: **the gate stops risky changes, but it asks a person almost every time.** Using the original task briefs helps a little, but not enough to let the model approve code changes.
 
 Experiments 1 and 2 run the whole demo: Gemini 4 Hydrogen is the agent, and Gemini Decision 2 answers the questions of the gate.
 
@@ -126,25 +126,54 @@ The 12 changes with a known defect. An AI judge rejected five of them in writing
 
 Four of these denials come from red tests: the rule stopped the change, not the model. The [full list of cases](https://bazarum.github.io/adk-go-decision-gate/pages/fifty-cases.html) has the 50 commits and both decisions.
 
+**Experiment 4: original briefs.** Does the gate tell good work from bad when it reads the real brief?
+
+We rebuilt 26 deliveries of 21 tasks from the evaluator repository. An AI judge approved 21 and rejected 5. The criteria are the original briefs, published before the work started. We measured the model alone, treating all checks as green, and wrote these conditions before the first call:
+
+| Condition | Result | Met? |
+|---|---|---|
+| At least 4 of 5 steps from a rejected version to the next one go up | 4, three of them by about 0.01 | Yes |
+| Separation between approved and rejected is 0.80 or more (0.50 is chance) | 0.75 | **No** |
+| No rejected delivery merges alone | None did | Yes |
+
+| Criterion | Approved that merge alone (of 21) | Rejected that merge alone (of 5) | Approved that are denied (of 21) | Separation |
+|---|---|---|---|---|
+| Original brief | 3 | 0 | 3 | 0.75 |
+| Strict | 0 | 0 | 0 | 0.68 |
+| Simple | 2 | 1 | 0 | 0.59 |
+
+`task_completed` in each step from a rejected version to the next one:
+
+| Step | Brief in Spanish (original) | Brief in English |
+|---|---|---|
+| Area audit, version 1 to 2 | 0.886 to 0.897 (almost flat) | 0.893 to 0.882 |
+| Metrics contract, version 1 to 2 | 0.638 to 0.886 (clear rise) | 0.214 to 0.751 |
+| TypeSafe adapter, version 1 to 2 | 0.254 to 0.071 (falls) | 0.217 to 0.111 |
+| Google adapter, version 1 to 2 | 0.066 to 0.074 (almost flat) | 0.054 to 0.051 |
+| Google adapter, version 2 to 3 | 0.074 to 0.087 (almost flat) | 0.051 to 0.121 |
+
+The briefs are in Spanish, so we also translated the four tasks with rejected versions. No decision changed, and the score moved 0.08 on average. The [full list of deliveries](https://bazarum.github.io/adk-go-decision-gate/pages/original-briefs.html) has every score.
+
 What we learned:
 
 - **Same code, different outcome.** T-1 and T-4 have the same diff and green tests. Only a commit message changes, and the gate notices it.
 - **Green tests are not enough.** R-3 was merged with green tests and a bug inside. The gate would have stopped to ask. It did not find the bug: it asked because the change was a new feature and the measures were low.
 - **Rules are the most reliable part.** Red tests are denied every time, without asking any model.
 - **The wording of the criteria matters.** R-1 merges alone with our criteria and with the simple ones, but the gate asks with the strict ones. The code is the same.
-- **The model separates good and bad changes poorly.** The two defects that slipped through were documents with high measures.
+- **The model separates good and bad changes poorly.** The two defects that slipped through in experiment 3 were documents with high measures. With the original briefs, the bad and the fixed versions of the Google adapter scored almost the same.
+- **Let rules and people decide.** The model is useful as a warning, not as the approver of code changes. We did not calibrate the thresholds: with five bad cases, they would only fit those five.
 
 How far to trust this:
 
 - The seven demo tasks were chosen to show each outcome. They prove that the mechanism works, not how often the gate is right.
 - The 50 changes come from two projects by the same person, and many are documentation. A change with no later correction can still have a defect that nobody has seen.
-- Experiment 3 did not use the original task briefs as criteria. With them, the result could be different.
+- Experiment 4 has only five rejected deliveries, and the verdicts come from another AI. Code scores lower than documentation, and three of those five are code, so part of the separation can come from the type of task.
 - The questions and criteria are in English. The diffs are original, and a few contain notes in Spanish.
 - The only manipulation attempt is invented (T-4).
 - In experiments 1 and 2, each task went through the whole demo once, except T-1, which ran twice with the same measures. The measures of the real tasks were the same in three more calls to the decider. `task_completed` for T-2 was 0.65 in an earlier test with different code, and 0.38 here.
 - The titles and acceptance criteria of the real tasks are our summaries, and they can influence the measures.
 
-To repeat experiments 1 and 2, run the commands above with your own API key. The program that ran experiment 3 is not in this repository, to keep the demo small.
+To repeat experiments 1 and 2, run the commands above with your own API key. The programs that ran experiments 3 and 4 are not in this repository, to keep the demo small.
 
 ## Run the tests
 
