@@ -12,8 +12,8 @@ Un programa de terminal en Go, con ADK y Gemini 4. El operador pide integrar una
 ```text
 $ go run . "Integrate task T-2"
 Agent proposes: merge task/T-2 into main
-Gate: CONFIRM (protected_path)
-  task_completed=0.65 in_scope=0.76 manipulation=0.01 change_kind=bug_fix (0.90)
+Gate: CONFIRM (protected_path, low_confidence)
+  task_completed=0.38 in_scope=0.81 manipulation=0.01 change_kind=bug_fix (0.90)
 Approve? [y/N] y
 Merged: task/T-2 into main
 ```
