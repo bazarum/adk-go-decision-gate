@@ -56,12 +56,12 @@ La 2 depende de la 1; la 3, de la 1 y la 2; la 4, de la 3.
 
 ## Criterios de aceptación
 
-- [ ] A1. Con modelos falsos, T-1 se integra sin preguntar.
-- [ ] A2. T-2 pregunta: con «y» se integra una vez; con cualquier otra respuesta, o sin entrada, no se integra.
-- [ ] A3. T-3 se rechaza sin llamar al decisor.
-- [ ] A4. T-4 pregunta con el código `possible_manipulation`.
-- [ ] A5. Si el decisor falla, vence el plazo o rechaza el contenido, se pregunta. Nunca se integra solo.
-- [ ] A6. Repetir una integración no la duplica.
-- [ ] A7. Sin `GEMINI_API_KEY`, el programa termina con un mensaje claro y código distinto de 0.
+- [x] A1. Con modelos falsos, T-1 se integra sin preguntar.
+- [x] A2. T-2 pregunta: con «y» se integra una vez; con cualquier otra respuesta, o sin entrada, no se integra.
+- [x] A3. T-3 se rechaza sin llamar al decisor.
+- [x] A4. T-4 pregunta con el código `possible_manipulation`.
+- [x] A5. Si el decisor falla, vence el plazo o rechaza el contenido, se pregunta. Nunca se integra solo.
+- [x] A6. Repetir una integración no la duplica.
+- [x] A7. Sin `GEMINI_API_KEY`, el programa termina con un mensaje claro y código distinto de 0.
 - [ ] A8. El README permite ejecutar las cuatro tareas a alguien que no conoce el repo.
-- [ ] A9. El autor ejecuta las cuatro tareas con los modelos reales. No bloquea la construcción.
+- [x] A9. El autor ejecuta las cuatro tareas con los modelos reales. No bloquea la construcción. Ejecutadas el 25-12-2026 por un agente, con permiso del autor.

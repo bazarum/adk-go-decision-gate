@@ -175,6 +175,26 @@ How far to trust this:
 
 To repeat experiments 1 and 2, run the commands above with your own API key. The programs that ran experiments 3 and 4 are not in this repository, to keep the demo small.
 
+## A gate after an AI judge
+
+The agents that built this demo already had an AI judge. Is a gate after it still useful? This is what we saw. It is a proposal, not a tested result.
+
+- **The judge finds real defects.** In the evaluator repository it rejected 5 of 26 deliveries, each time with a concrete reason. It reads linked documents and runs tests, and this gate does neither.
+- **The judge also misses some.** While finishing this demo it approved four deliveries where we later found defects (`11186c9`, `1049084`, `4591da2` and `1d55612`). In the most serious one, an approval skipped the rules.
+- **The clearest hole was a step with no judge.** When the integration tests failed, the orchestrator (MOTAAL) ran an automatic repair with a single step and no judge. It then checked only that the tests passed, and merged. That is task R-3.
+
+So we would put plain rules after the judge, not a second model that approves:
+
+| Rule just before the merge | Outcome | Would it have stopped R-3? |
+|---|---|---|
+| No judge verdict on the latest version | Deny | Yes |
+| The change edits tests that were red | Ask a person | Yes |
+| The change touches files outside the brief | Ask a person | It depends on the brief |
+| The change touches deployment, permissions or keys | Ask a person | No |
+| Red tests | Deny | No, they were already green |
+
+The order would be: agent, judge, rules, and a person only when a rule asks for one.
+
 ## Run the tests
 
 ```bash

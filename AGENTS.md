@@ -4,7 +4,7 @@
 
 A small terminal demo in Go, built with ADK for Go. An agent proposes merging a branch, and a gate made of Go rules plus four questions to Gemini Decision 2 returns `allow`, `confirm` or `deny`. Everything is in memory and the Git repository is simulated.
 
-**Keep it small.** When in doubt, choose the shortest option that meets the acceptance criteria. There is no code yet.
+**Keep it small.** When in doubt, choose the shortest option that meets the acceptance criteria. The demo is complete: change only what a task asks for.
 
 ## Source of truth
 
@@ -46,7 +46,7 @@ Never weaken these to make a test pass:
 
 ## Commands
 
-Available once the Go module exists (Go 1.26.12 or later):
+With Go 1.26.12 or later:
 
 ```bash
 go build ./...
