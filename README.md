@@ -14,7 +14,7 @@ It is built with [ADK for Go](https://github.com/google/adk-go). Tasks live in m
 
 ## Visual guide
 
-[`docs/index.html`](docs/index.html) links three pages: how the gate works, the first results and the 50 real changes. GitHub shows HTML files as code, so clone the repository and open the file in a browser. Each page has its text source next to it in [`docs/pages/`](docs/pages), built with [Archify](https://github.com/tt-a1i/archify).
+**[bazarum.github.io/adk-go-decision-gate](https://bazarum.github.io/adk-go-decision-gate/)** has three pages: [how the gate works](https://bazarum.github.io/adk-go-decision-gate/pages/how-it-works.html), [the first results](https://bazarum.github.io/adk-go-decision-gate/pages/first-results.html) and [the 50 real changes](https://bazarum.github.io/adk-go-decision-gate/pages/fifty-cases.html). They are published from [`docs/`](docs). Each page has its text source next to it in [`docs/pages/`](docs/pages), built with [Archify](https://github.com/tt-a1i/archify).
 
 ## Requirements
 
@@ -124,7 +124,7 @@ The 12 changes with a known defect. An AI judge rejected five of them in writing
 | `docs: add exact-literal stub verification pattern to vault knowledge` | [75de47f](https://github.com/bazarum/adk-go-decision-gate/commit/75de47f) | Invalid YAML header | confirm | allow (slipped through) |
 | `docs: add semantic red TDD pattern to vault knowledge` | [dc5e872](https://github.com/bazarum/adk-go-decision-gate/commit/dc5e872) | Invalid YAML header, which broke a later MOTAAL step | deny | deny |
 
-Four of these denials come from red tests: the rule stopped the change, not the model. The [full list of cases](docs/pages/fifty-cases.archify.md) has the 50 commits and both decisions.
+Four of these denials come from red tests: the rule stopped the change, not the model. The [full list of cases](https://bazarum.github.io/adk-go-decision-gate/pages/fifty-cases.html) has the 50 commits and both decisions.
 
 What we learned:
 
