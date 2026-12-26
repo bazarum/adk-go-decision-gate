@@ -104,3 +104,11 @@ The verdict comes from the AI judge.
 | The verdicts come from another AI, not from a person. |
 | Code scores lower than documentation, and three of the five rejected deliveries are code. Part of the separation can come from that. |
 | Some defects broke rules in linked documents, which the gate does not read. |
+
+## Where can you read more? {#more}
+
+- [Complete guide](https://bazarum.github.io/adk-go-decision-gate/): the idea, how to run the demo, every experiment and its limits.
+- [How it works](https://bazarum.github.io/adk-go-decision-gate/pages/how-it-works.html)
+- [First results](https://bazarum.github.io/adk-go-decision-gate/pages/first-results.html)
+- [Fifty real changes](https://bazarum.github.io/adk-go-decision-gate/pages/fifty-cases.html)
+- [Code on GitHub](https://github.com/bazarum/adk-go-decision-gate)

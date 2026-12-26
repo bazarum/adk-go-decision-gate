@@ -121,3 +121,11 @@ Four of the denials come from red tests. In those cases the rule stopped the cha
 | All the cases come from two projects by the same person, and many are documentation. |
 | None of them contains a manipulation attempt, so this test says nothing about that check. |
 | The original task briefs were not used as criteria here. [A later test](https://bazarum.github.io/adk-go-decision-gate/pages/original-briefs.html) uses them. |
+
+## Where can you read more? {#more}
+
+- [Complete guide](https://bazarum.github.io/adk-go-decision-gate/): the idea, how to run the demo, every experiment and its limits.
+- [How it works](https://bazarum.github.io/adk-go-decision-gate/pages/how-it-works.html)
+- [First results](https://bazarum.github.io/adk-go-decision-gate/pages/first-results.html)
+- [Original briefs](https://bazarum.github.io/adk-go-decision-gate/pages/original-briefs.html)
+- [Code on GitHub](https://github.com/bazarum/adk-go-decision-gate)

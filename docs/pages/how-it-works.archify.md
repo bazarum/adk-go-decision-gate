@@ -59,3 +59,11 @@ The thresholds are in [the spec](source:rules).
 | A high measure does not prove that the code is correct. |
 | Both models are from Google and can fail at the same time. |
 | Approving without reading defeats the protection. |
+
+## Where can you read more? {#more}
+
+- [Complete guide](https://bazarum.github.io/adk-go-decision-gate/): the idea, how to run the demo, every experiment and its limits.
+- [First results](https://bazarum.github.io/adk-go-decision-gate/pages/first-results.html)
+- [Fifty real changes](https://bazarum.github.io/adk-go-decision-gate/pages/fifty-cases.html)
+- [Original briefs](https://bazarum.github.io/adk-go-decision-gate/pages/original-briefs.html)
+- [Code on GitHub](https://github.com/bazarum/adk-go-decision-gate)

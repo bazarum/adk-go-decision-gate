@@ -14,7 +14,7 @@ It is built with [ADK for Go](https://github.com/google/adk-go). Tasks live in m
 
 ## Visual guide
 
-**[bazarum.github.io/adk-go-decision-gate](https://bazarum.github.io/adk-go-decision-gate/)** has four pages: [how the gate works](https://bazarum.github.io/adk-go-decision-gate/pages/how-it-works.html), [the first results](https://bazarum.github.io/adk-go-decision-gate/pages/first-results.html), [the 50 real changes](https://bazarum.github.io/adk-go-decision-gate/pages/fifty-cases.html) and [the test with the original briefs](https://bazarum.github.io/adk-go-decision-gate/pages/original-briefs.html). They are published from [`docs/`](docs). Each page has its text source next to it in [`docs/pages/`](docs/pages), built with [Archify](https://github.com/tt-a1i/archify).
+**[bazarum.github.io/adk-go-decision-gate](https://bazarum.github.io/adk-go-decision-gate/)** has this guide with an index, and four pages with more detail: [how the gate works](https://bazarum.github.io/adk-go-decision-gate/pages/how-it-works.html), [the first results](https://bazarum.github.io/adk-go-decision-gate/pages/first-results.html), [the 50 real changes](https://bazarum.github.io/adk-go-decision-gate/pages/fifty-cases.html) and [the test with the original briefs](https://bazarum.github.io/adk-go-decision-gate/pages/original-briefs.html). They are published from [`docs/`](docs). Each page has its text source next to it in [`docs/pages/`](docs/pages), built with [Archify](https://github.com/tt-a1i/archify).
 
 ## Requirements
 
@@ -194,6 +194,20 @@ So we would put plain rules after the judge, not a second model that approves:
 | Red tests | Deny | No, they were already green |
 
 The order would be: agent, judge, rules, and a person only when a rule asks for one.
+
+## How it was built
+
+Coding agents wrote most of this demo, directed by three tools that are also public:
+
+| Tool | What it does | Where |
+|---|---|---|
+| MOTAAL | Orchestrates an objective: a council plans it, agents work on separate branches, and it integrates the result | [GitLab, branch `feat/motal`](https://gitlab.com/gallego.cesar/ralph/-/tree/feat/motal) and [its spec (in Spanish)](https://gitlab.com/gallego.cesar/ralph/-/blob/feat/motal/vault/spec/motaal/motaal.md) |
+| Concilio | The council: it deliberates and writes the brief of each task | [Same repository](https://gitlab.com/gallego.cesar/ralph) |
+| Ralph | Runs a coding agent in a loop, with a fresh session in every iteration | [Same repository](https://gitlab.com/gallego.cesar/ralph), the version in Go that we used |
+
+Santander AI Lab publishes [ralph](https://github.com/SantanderAI/ralph), an open source version of the same loop in Bash and PowerShell, and [ralph-vault-skill](https://github.com/SantanderAI/ralph-vault-skill), which prepares the knowledge base of a project for the loop.
+
+None of them is needed to build, test or run this demo.
 
 ## Run the tests
 

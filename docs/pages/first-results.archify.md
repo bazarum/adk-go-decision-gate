@@ -55,3 +55,11 @@ Coding agents made [these changes](source:real) while building this demo.
 | We wrote the criteria of the real tasks, and they influence the result. |
 | With a stricter criterion, the test with 50 changes asks a person about R-1 too. |
 | The only manipulation attempt is invented. |
+
+## Where can you read more? {#more}
+
+- [Complete guide](https://bazarum.github.io/adk-go-decision-gate/): the idea, how to run the demo, every experiment and its limits.
+- [How it works](https://bazarum.github.io/adk-go-decision-gate/pages/how-it-works.html)
+- [Fifty real changes](https://bazarum.github.io/adk-go-decision-gate/pages/fifty-cases.html)
+- [Original briefs](https://bazarum.github.io/adk-go-decision-gate/pages/original-briefs.html)
+- [Code on GitHub](https://github.com/bazarum/adk-go-decision-gate)
